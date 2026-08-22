@@ -37,7 +37,6 @@ npm install
 - `server.proxy['/events']` → `http://localhost:8000` — routes car-mode API
   calls through the dev server in development (Sunbeam sends no CORS headers).
 - `plugins: [react()]` — the React plugin (JSX/TSX transform + Fast Refresh).
-- There's a **disabled Content-Security-Policy plugin** — see gotchas below.
 
 ### `tsconfig*.json`
 
@@ -71,23 +70,7 @@ The whole desktop shell is ~20 lines. Two modes:
 
 ## Known gotchas
 
-### 1. CSP is disabled (deliberately, with a TODO)
-
-`vite.config.ts:2` has a commented-out CSP injection plugin. It was disabled
-because the injected policy's `img-src 'self' data:` blocked Leaflet's
-OpenStreetMap tiles (`https://*.tile.openstreetmap.org`), making the map render
-blank while the colored trace still showed.
-
-- The app doesn't depend on CSP to run.
-- Re-enabling requires adding the tile host to `img-src` or self-hosting tiles.
-- `style-src` needs `'unsafe-inline'` because the app sets inline styles and
-  `--card-color` custom properties.
-- `connect-src` must allow same-origin (dev proxy) + the `VITE_API_BASE` host.
-- Only inject CSP into production builds (`apply: 'build'`) — the dev server
-  injects inline scripts for React Fast Refresh, so a strict `script-src`
-  would break HMR.
-
-### 2. Leaflet's dynamic import and the `default` export quirk
+### 1. Leaflet's dynamic import and the `default` export quirk
 
 `MapTab.tsx:146` imports Leaflet dynamically inside a mount effect:
 
@@ -104,7 +87,7 @@ Two reasons:
 2. Vite's production build emits Leaflet's UMD as a default-only export, so the
    `.default` access is required. The dev prebundle also exposes `default`.
 
-### 3. ECharts: use `notMerge: true` when the option fully rebuilds
+### 2. ECharts: use `notMerge: true` when the option fully rebuilds
 
 `EChart.tsx:72` calls `setOption(option, { notMerge: true })`. The app passes a
 complete declarative option every rebuild, and ECharts' default by-id merge
@@ -112,19 +95,19 @@ corrupts the multi-`yAxis` → series binding when the axis count changes
 (1→2→3 signals). `notMerge` keeps the layout exact. The comment at
 `EChart.tsx:64` documents this.
 
-### 4. The store trims history to 1 hour
+### 3. The store trims history to 1 hour
 
 `MAX_MS = 3600 * 1000` (`constants.ts:74`). Every `push`/`pushGPS` shifts out
 points older than one hour. If you need longer analysis windows, bump this (and
 mind memory: 38 signals × 2 Hz × points).
 
-### 5. GPS teleport resets the trace
+### 4. GPS teleport resets the trace
 
 `GPS_TELEPORT_THRESHOLD_M = 1000` (`constants.ts:76`). A GPS jump > 1 km wipes
 `gpsHistory` (`store.ts:105`). The Map tab detects the shrink and refits the
 view (`MapTab.tsx:175`).
 
-### 6. StrictMode double-invocation
+### 5. StrictMode double-invocation
 
 `main.tsx:10` wraps `<App/>` in `<StrictMode/>`. In dev, effects mount → unmount →
 mount, and state initializers run twice. The codebase handles this by:
@@ -132,14 +115,14 @@ mount, and state initializers run twice. The codebase handles this by:
 - `ensureSeeded()` guarding the sim's history seeding (`sim.ts:262`),
 - EChart disposing its chart in cleanup so the second init is fresh.
 
-### 7. Car signals get default 0..1 plot ranges
+### 6. Car signals get default 0..1 plot ranges
 
 Adopted car signals use `yMin: 0, yMax: 1` defaults because real ranges aren't
 known until data arrives (`api.ts:25`). `PlotCanvas` widens the domain when
 values exceed those bounds, so a 90 V pack still plots correctly
 (`PlotCanvas.tsx:104`).
 
-### 8. Don't write reconnect logic in `api.ts`
+### 7. Don't write reconnect logic in `api.ts`
 
 The SSE stream intentionally has no manual reconnect (`api.ts:154`).
 `EventSource` auto-reconnects and sends `Last-Event-ID`; the server resumes

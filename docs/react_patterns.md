@@ -215,9 +215,6 @@ CSS can reference them:
 <div className="plot-toolbar" style={{ '--card-color': titleColor }}>
 ```
 
-This is why `vite.config.ts`'s commented-out CSP needs `style-src 'unsafe-inline'`
-— see [development.md](development.md).
-
 ## Where to see each pattern
 
 | Pattern | Best example |

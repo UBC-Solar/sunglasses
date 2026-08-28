@@ -96,10 +96,10 @@ A Leaflet map showing the GPS trace, colored by a selected signal.
 - **`drawTrace()`** (called on every store emit while data grows, `MapTab.tsx:96`)
   colors each GPS point by the nearest sample of the chosen signal
   (`nearestMetric` + `metricToColor` gradient).
-- **Range controls** — by **time** (two `DateTimePicker`s) or by **lap** (lap
-  number range, resolved through `lapToTimeRange` using the `LapIndex`
-  history). "Apply" converts the chosen range to a `[start, end]` fraction of
-  the full trace (`rangeRef`).
+- **Range controls** — per-lap only: a lap number range (or "Single lap"),
+  resolved through `lapToTimeRange` using the `LapIndex` history. "Apply"
+  converts the range to a `[start, end]` fraction of the full trace
+  (`rangeRef`).
 - **Replay** — a car marker animates along the trace at 1×/5×/10×/30× speed,
   driven by `setTimeout` steps scaled by real inter-sample gaps
   (`MapTab.tsx:243`).

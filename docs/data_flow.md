@@ -152,7 +152,7 @@ DataTab re-renders (it uses useTelemetry()).
 | Which tab is open | `App.tsx` (`useState`) | `setTab` |
 | Search box text | `App.tsx` (`useState`) | `setSearch` |
 | Data tab: static/live mode, window, picker drafts | `DataTab.tsx` (`useState`) | local setters |
-| Map tab: color-by, mode, replay, speed | `MapTab.tsx` (`useState`) | local setters |
+| Map tab: color-by, lap range, replay, speed | `MapTab.tsx` (`useState`) | local setters |
 | Calc tab: range, results, open sections | `CalcTab.tsx` (`useState`) | local setters |
 | Lap analysis: metric, aggregation, lap range | `LapAnalysisTab.tsx` (`useState`) | local setters |
 

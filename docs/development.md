@@ -72,7 +72,7 @@ The whole desktop shell is ~20 lines. Two modes:
 
 ### 1. Leaflet's dynamic import and the `default` export quirk
 
-`MapTab.tsx:146` imports Leaflet dynamically inside a mount effect:
+`MapTab.tsx:134` imports Leaflet dynamically inside a mount effect:
 
 ```tsx
 import('leaflet').then(mod => {
@@ -105,7 +105,7 @@ mind memory: 38 signals × 2 Hz × points).
 
 `GPS_TELEPORT_THRESHOLD_M = 1000` (`constants.ts:76`). A GPS jump > 1 km wipes
 `gpsHistory` (`store.ts:105`). The Map tab detects the shrink and refits the
-view (`MapTab.tsx:175`).
+view (`MapTab.tsx:161`).
 
 ### 5. StrictMode double-invocation
 

@@ -118,7 +118,7 @@ Uses in this repo:
 - **Timers** — `flashTimer` in `DataTab.tsx:38` holds a timeout id.
 - **DOM refs** — `chartRef` / `divRef` handed to `EChart` for imperative access
   (`PlotCanvas.tsx:61`).
-- **Refs mirroring state** — `MapTab` keeps `colorByRef`, `modeRef`,
+- **Refs mirroring state** — `MapTab` keeps `colorByRef`,
   `isPlayingRef`, `replaySpeedRef` alongside state. Why? Because imperative
   code (a `setTimeout` replay loop, a draw function) may be running at any
   time and must read the *latest* value without re-running through React. The

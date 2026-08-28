@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getState, useTelemetry } from '../telemetry'
 import type { Point } from '../telemetry/types'
 import type { CircleMarker, Map as LeafletMap, Marker } from 'leaflet'
-import DateTimePicker from '../components/DateTimePicker'
 
 // Port of js/app.js (map tab toolbar) + js/map.js (trace drawing, color scale,
-// replay) + the Time/Lap range resolution from js/calculations.js. Leaflet is
+// replay) + the per-lap range resolution from js/calculations.js. Leaflet is
 // imported dynamically inside a mount effect (it touches window/document at
 // module load), which also keeps this module SSR-safe for renderToString smokes.
+
+//TODO: map tab only support per-lap
 
 function metricToColor(norm: number): string {
   const r = norm < .5 ? Math.round(76 + (201 - 76) * norm * 2) : Math.round(201 + (224 - 201) * (norm - .5) * 2)
@@ -49,22 +50,9 @@ function MapTab() {
   })
   const colorByRef = useRef(colorBy)
 
-  const [mode, setModeState] = useState<'time' | 'lap'>('time')
-  const modeRef = useRef(mode)
-
   const [lapSingle, setLapSingle] = useState(false)
   const [lapFrom, setLapFrom] = useState('1')
   const [lapTo, setLapTo] = useState('1')
-
-  // Picked range prefills to the full history span at mount time.
-  const [fromDraft, setFromDraft] = useState(() => {
-    const gps = getState().gpsHistory
-    return gps.length >= 2 ? gps[0].t : Date.now() - 60_000
-  })
-  const [toDraft, setToDraft] = useState(() => {
-    const gps = getState().gpsHistory
-    return gps.length >= 2 ? gps[gps.length - 1].t : Date.now()
-  })
 
   const [isPlaying, setIsPlaying] = useState(false)
   const isPlayingRef = useRef(false)
@@ -185,11 +173,6 @@ function MapTab() {
     if (mapRef.current) { stopReplay(); drawTrace() }
   }, [drawTrace, stopReplay])
 
-  const setMode = useCallback((m: 'time' | 'lap') => {
-    modeRef.current = m
-    setModeState(m)
-  }, [])
-
   const toggleLapSingle = useCallback(() => {
     setLapSingle(s => !s)
   }, [])
@@ -199,27 +182,19 @@ function MapTab() {
     const n = gps.length
     if (n < 2) return
     const tFirst = gps[0].t, tLast = gps[n - 1].t, tSpan = tLast - tFirst || 1
-    if (modeRef.current === 'time') {
-      if (!fromDraft || !toDraft || fromDraft >= toDraft) return
-      rangeRef.current = {
-        start: Math.max(0, Math.min(1, (fromDraft - tFirst) / tSpan)),
-        end: Math.max(0, Math.min(1, (toDraft - tFirst) / tSpan)),
-      }
-    } else {
-      const lapA = parseInt(lapFrom, 10)
-      const lapB = lapSingle ? lapA : parseInt(lapTo, 10)
-      const r1 = lapToTimeRange(lapA)
-      if (!r1) return
-      const r2 = lapToTimeRange(lapB)
-      const tS = r1.tStart, tE = (r2 || r1).tEnd
-      rangeRef.current = {
-        start: Math.max(0, Math.min(1, (tS - tFirst) / tSpan)),
-        end: Math.max(0, Math.min(1, (tE - tFirst) / tSpan)),
-      }
+    const lapA = parseInt(lapFrom, 10)
+    const lapB = lapSingle ? lapA : parseInt(lapTo, 10)
+    const r1 = lapToTimeRange(lapA)
+    if (!r1) return
+    const r2 = lapToTimeRange(lapB)
+    const tS = r1.tStart, tE = (r2 || r1).tEnd
+    rangeRef.current = {
+      start: Math.max(0, Math.min(1, (tS - tFirst) / tSpan)),
+      end: Math.max(0, Math.min(1, (tE - tFirst) / tSpan)),
     }
     stopReplay()
     drawTrace()
-  }, [fromDraft, toDraft, lapFrom, lapTo, lapSingle, drawTrace, stopReplay])
+  }, [lapFrom, lapTo, lapSingle, drawTrace, stopReplay])
 
   const toggleReplay = useCallback(() => {
     const map = mapRef.current
@@ -277,17 +252,7 @@ function MapTab() {
           </div>
         </div>
         <div className="map-toolbar-row2">
-          <div className="calc-range-mode">
-            <button className={`calc-mode-btn${mode === 'time' ? ' on' : ''}`} onClick={() => setMode('time')}>Time</button>
-            <button className={`calc-mode-btn${mode === 'lap' ? ' on' : ''}`} onClick={() => setMode('lap')}>Lap</button>
-          </div>
-          <div className={`calc-inputs-time${mode === 'time' ? '' : ' hidden'}`}>
-            <span className="ts-label">From</span>
-            <DateTimePicker value={fromDraft} onChange={setFromDraft} />
-            <span className="ts-label">To</span>
-            <DateTimePicker value={toDraft} onChange={setToDraft} />
-          </div>
-          <div className={`calc-inputs-lap${mode === 'lap' ? '' : ' hidden'}`}>
+          <div className={"calc-inputs-lap"}>
             <span className="ts-label">Lap</span>
             <input
               className="lap-input"

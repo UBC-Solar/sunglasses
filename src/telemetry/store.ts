@@ -1,6 +1,8 @@
 import { GPS_TELEPORT_THRESHOLD_M, MAX_MS, SIGNALS, STAGES } from './constants'
 import type { ApiEvent, DataSource, Latest, Point, SignalDef, SourceStatus, StageDef, TelemetryBatch, TelemetryState } from './types'
 
+//TODO: Need store? get rid of fake data mode?
+
 // ─── STATE ───────────────────────────────────────────────────────────────────
 const initialHistory: Record<string, Point[]> = {}
 const initialLatest: Record<string, Latest> = {}

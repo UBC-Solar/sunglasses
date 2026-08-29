@@ -58,6 +58,7 @@ interface LapRow {
   eff: number | null
 }
 
+// info for the data cards (not graphs)
 interface CalcResults {
   rangeLabel: string
   durSec: number
@@ -243,6 +244,7 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
   const socEndPct = results.socEnd !== null ? results.socEnd * 100 : null
   const deltaColor = results.deltaSoc !== null && results.deltaSoc > 0 ? 'var(--red)' : 'var(--green)'
 
+  // calc tab html
   return (
     <>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>{results.rangeLabel}</div>
@@ -397,6 +399,8 @@ function CalcTab({ onOpenInData, active }: {
     })
   }
 
+
+  // this is the "calculation engine"
   const runCalculations = () => {
     const state = getState()
     const resolved = resolveFields(state.signals, CALC_MAPPING)
@@ -446,6 +450,8 @@ function CalcTab({ onOpenInData, active }: {
       return field ? (hists[field] ?? []) : []
     }
 
+
+    // the actual calculations (the math)
     const durSec = (t - f) / 1000
     const avgSpeed = average(histOf('speed'), f, t)
     const socHist = histOf('soc')

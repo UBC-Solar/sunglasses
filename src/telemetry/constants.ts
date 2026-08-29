@@ -19,7 +19,7 @@ export const STAGES: StageDef[] = [
   { id: 'soc',          label: 'SOC',          color: '#c9a84c' },
 ]
 
-// Full signal manifest
+// Full signal manifest. maps "keys" (used in frontend) to "fields" (sunbeam signals)
 export const SIGNALS: SignalDef[] = [
   // ── Ingress ──
   { key: 'packVoltage',        field: 'TotalPackVoltage',    stage: 'ingress',    label: 'Pack Voltage',        unit: 'V',    color: '#60a5fa', decimals: 1, yMin: 80,   yMax: 160,  help: 'Voltage of the battery pack.' },

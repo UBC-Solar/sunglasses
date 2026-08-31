@@ -7,6 +7,7 @@ import DataTab from './tabs/DataTab'
 import LapAnalysisTab from './tabs/LapAnalysisTab'
 import MapTab from './tabs/MapTab'
 import OverviewTab from './tabs/OverviewTab'
+import PowerTab from './tabs/PowerTab'
 import type { TabId } from './tabs'
 
 // This file holds the app's state. It stores which tab is open, the search b
@@ -54,6 +55,7 @@ function App() {
           {tab === 'map' && <MapTab />}
           <CalcTab onOpenInData={openInDataTab} active={tab === 'calc'} />
           {tab === 'lapanalysis' && <LapAnalysisTab />}
+          {tab === 'power' && <PowerTab active/>}
         </div>
       </div>
     </div>

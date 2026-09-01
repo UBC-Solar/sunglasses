@@ -6,16 +6,16 @@ read one doc besides the overview, make it this one.
 
 ## Direction 1: Telemetry → screen
 
-Everything starts with a single sample arriving from a source. There are two
-sources, and they share the exact same destination:
+Everything starts with a single sample arriving from the Sunbeam pipeline. All
+data funnels into one destination:
 
 ```
-SIMULATOR tick (sim.ts:125)          CAR stream (api.ts:connectStream)
-   every 500ms                         SSE 'data' / 'gps' events
-        │                                   │
-        │ push(field, t, v)                 │ pushStreamBatch(batch)
-        │ pushGPS(t, lat, lon)              │   → push(...) / pushGPS(...)
-        ▼                                   ▼
+CAR stream (api.ts:connectStream)
+   SSE 'data' / 'gps' events
+        │
+        │ pushStreamBatch(batch)
+        │   → push(...) / pushGPS(...)
+        ▼
    ┌─────────────────────────────────────────────┐
    │ store.ts  (the single source of truth)      │
    │  state.history[field]  ← append {t, v}      │
@@ -43,21 +43,21 @@ SIMULATOR tick (sim.ts:125)          CAR stream (api.ts:connectStream)
    └─────────────────────────────────────────────┘
 ```
 
-### Walk through one sample (speed, simulator mode)
+### Walk through one sample (speed)
 
-1. **Produced.** `dummyTick()` in `sim.ts:125` picks a new speed value and
-   calls `push('VehicleVelocity', Date.now(), 15.2)`.
+1. **Produced.** `api.ts` receives an SSE `data` batch containing a
+   `VehicleVelocity` sample and calls `push('VehicleVelocity', t, 15.2)` via
+   `pushStreamBatch`.
 
-2. **Stored.** `store.ts:74` finds the `VehicleVelocity` manifest entry (none
-   for sim signals have transforms, so it's used as-is), appends
-   `{ t, v }` to `state.history['VehicleVelocity']`, updates
-   `state.latest['VehicleVelocity']` to `{ prev: 15.0, value: 15.2 }`, trims
-   old points, and calls `scheduleEmit()`.
+2. **Stored.** `store.ts:74` looks up the signal, appends `{ t, v }` to
+   `state.history['VehicleVelocity']`, updates `state.latest['VehicleVelocity']`
+   to `{ prev: 15.0, value: 15.2 }`, trims old points, and calls
+   `scheduleEmit()`.
 
-3. **Emitted.** The first `scheduleEmit()` call of this tick schedules a
-   microtask. All ~38 pushes of the tick happen before the microtask runs, so
-   the listeners are notified exactly once. `snapshot` is replaced with a copy
-   of `state`, and `dataVersion` / `nowMs` are bumped.
+3. **Emitted.** The first `scheduleEmit()` call of the batch schedules a
+   microtask. All pushes in the batch land before the microtask runs, so the
+   listeners are notified exactly once. `snapshot` is replaced with a copy of
+   `state`, and `dataVersion` / `nowMs` are bumped.
 
 4. **Subscribed.** Components that called `useTelemetry()` (which is just
    `useSyncExternalStore(subscribe, getSnapshot)` — see `index.ts:33`) are
@@ -76,29 +76,13 @@ copy. So the mutation itself never triggers a render; the *emit* does. This is
 why `useSyncExternalStore` is safe here: between emits, `snapshot` is
 reference-stable.
 
-### Data flows through the *same* store from car mode
-
-In car mode, `api.ts` receives an SSE `data` batch and calls `pushStreamBatch`
-(`api.ts:108`). That loops over the batch and calls `push(field, t, v)` for each
-signal — the **identical** store functions the simulator uses. GPS arrives as a
-`gps` SSE event or as `lat`/`lon` keys inside a batch, and is routed to
-`pushGPS`. The UI cannot tell the difference, which is the whole point.
-
-### Special case: signal adoption (car mode)
+### Special case: signal adoption
 
 When you pick a car event, `onEventSelected` (`api.ts:62`) fetches the event's
 manifest and calls `replaceSignals(newSignals, newStages)`
-(`store.ts:146`). This swaps the manifest and wipes `history`/`latest` so no
-simulator data leaks into car displays. From then on, the same pipeline runs —
-but now with the car's field names.
-
-### Special case: seeded history
-
-On first boot, `seedHistory()` (`sim.ts:189`) doesn't go through the normal
-pipeline. It writes points directly via `pushRawPoint` / `pushRawGps` with
-fixed timestamps (3 laps, one point per 2 s), then calls `notifyNow()` once to
-emit everything in a single render. `ensureSeeded()` (`sim.ts:264`) guarantees
-this runs exactly once even under React StrictMode's double-mounted effects.
+(`store.ts:118`). This swaps the manifest and wipes `history`/`latest` so no
+stale data leaks into the new event's displays. From then on, the same pipeline
+runs — but now with the car's field names.
 
 ## Direction 2: User input → state → render
 
@@ -146,9 +130,9 @@ DataTab re-renders (it uses useTelemetry()).
 
 | State | Lives in | Changed by |
 |---|---|---|
-| Telemetry data (history, latest, GPS) | `store.ts` | `push`, `pushGPS`, `ingest` |
-| Which source (sim/car), status, events, selected event | `store.ts` | `setSource`, `onEventSelected`, `setSourceStatus` |
-| Active plot fields | `store.ts` | `setActiveFields`, `toggleActiveField` |
+| Telemetry data (history, latest, GPS) | `store.ts` | `push`, `pushGPS` |
+| Connection status, events, selected event | `store.ts` | `setSourceStatus`, `onEventSelected` |
+| Active plot fields | `store.ts` | `setActiveFields` |
 | Which tab is open | `App.tsx` (`useState`) | `setTab` |
 | Search box text | `App.tsx` (`useState`) | `setSearch` |
 | Data tab: static/live mode, window, picker drafts | `DataTab.tsx` (`useState`) | local setters |

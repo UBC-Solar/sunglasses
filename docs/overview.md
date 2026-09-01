@@ -17,8 +17,8 @@ data as:
 - **calculations** over a chosen time range (energy, efficiency, per-lap stats),
 - **lap analysis** (per-lap averages and trends).
 
-It works with the **real car** over the Sunbeam HTTP/SSE API, and with a
-**built-in simulator** so every feature works offline with no backend.
+It works with the **real car** over the Sunbeam HTTP/SSE API. On launch it
+connects directly to the Sunbeam data pipeline (see [data_flow.md](data_flow.md)).
 
 ## The three technologies, in one sentence each
 
@@ -41,7 +41,7 @@ It works with the **real car** over the Sunbeam HTTP/SSE API, and with a
   ┌──────────────────────────────▼───────────────────────────────┐
   │  VITE (vite.config.ts)                                       │
   │  Dev server + bundler. Compiles .tsx → browser JS.           │
-  │  Proxies /events → http://localhost:8000 (Sunbeam, car mode).│
+  │  Proxies /events → http://localhost:8000 (Sunbeam).│
   └──────────────────────────────┬───────────────────────────────┘
                                  │ bundles
   ┌──────────────────────────────▼───────────────────────────────┐
@@ -83,7 +83,7 @@ by `vite build` (bundle).
     ├── main.tsx           #   entry point: renders <App /> into #root
     ├── App.tsx            #   root component (layout + tab switching)
     ├── components/        #   reusable UI pieces
-    ├── tabs/              #   the five tab screens
+    ├── tabs/              #   the six tab screens
     ├── telemetry/         #   data layer (no React)
     ├── css/dashboard.css  #   all styling
     └── lib/leaflet/       #   vendored Leaflet map library
@@ -161,14 +161,15 @@ open, the search box, etc.) and renders the layout:
 
 ```
 <App>
-├── <Header>              — logo, top tabs, source toggle, event picker, search
+├── <Header>              — logo, top tabs, connection status, event picker, search
 ├── <Sidebar>             — signal list grouped by stage (Data tab only)
 └── <div id="mainContent">— the active tab:
     ├── <OverviewTab>     — when tab === 'overview'
     ├── <DataTab>         — when tab === 'data'
     ├── <MapTab>          — when tab === 'map'
     ├── <CalcTab>         — always mounted (see tabs.md)
-    └── <LapAnalysisTab>  — when tab === 'lapanalysis'
+    ├── <LapAnalysisTab>  — when tab === 'lapanalysis'
+    └── <PowerTab>        — when tab === 'power'
 ```
 
 The one-line mental model: **state → render**. `App` keeps `tab` in state;
@@ -180,7 +181,7 @@ whichever tab matches is what the user sees. See
 This is the most important structural fact about the codebase:
 
 - **`src/telemetry/`** — pure data logic. No React, no DOM. Owns the signal
-  manifest, the in-memory data store, the simulator, and the car API client.
+  manifest, the in-memory data store, and the Sunbeam API client.
 - **`src/components/` + `src/tabs/`** — pure presentation. They never fetch
   data or talk to the car; they render whatever the telemetry layer gives them.
 
@@ -194,7 +195,7 @@ calls one of these and React re-renders the tab whenever the store changes.
 main.tsx
 └── <App>                          App.tsx
     ├── <Header>                   components/Header.tsx
-    │   ├── <SourceToggle>         components/SourceToggle.tsx
+    │   ├── <ConnectionStatus>     components/ConnectionStatus.tsx
     │   ├── <EventPicker>          components/EventPicker.tsx
     │   └── <SearchBox>            components/SearchBox.tsx
     ├── <Sidebar>                  components/Sidebar.tsx
@@ -210,8 +211,9 @@ main.tsx
         │   ├── <DateTimePicker>   components/DateTimePicker.tsx
         │   ├── <EChart>           (mini charts)
         │   └── <ResultsView>      (inside CalcTab)
-        └── <LapAnalysisTab>       tabs/LapAnalysisTab.tsx
-            └── <EChart>
+        ├── <LapAnalysisTab>       tabs/LapAnalysisTab.tsx
+        │   └── <EChart>
+        └── <PowerTab>             tabs/PowerTab.tsx
 ```
 
 ## Where to go next

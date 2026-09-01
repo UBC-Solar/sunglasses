@@ -1,26 +1,16 @@
-import { GPS_TELEPORT_THRESHOLD_M, MAX_MS, SIGNALS, STAGES } from './constants'
-import type { ApiEvent, DataSource, Latest, Point, SignalDef, SourceStatus, StageDef, TelemetryBatch, TelemetryState } from './types'
-
-//TODO: Need store? get rid of fake data mode?
+import { GPS_TELEPORT_THRESHOLD_M, MAX_MS } from './constants'
+import type { ApiEvent, SignalDef, SourceStatus, StageDef, TelemetryState } from './types'
 
 // ─── STATE ───────────────────────────────────────────────────────────────────
-const initialHistory: Record<string, Point[]> = {}
-const initialLatest: Record<string, Latest> = {}
-SIGNALS.forEach(m => {
-  initialHistory[m.field] = []
-  initialLatest[m.field] = { value: null, prev: null }
-})
-
 const state: TelemetryState = {
-  signals: [...SIGNALS],
-  stages: [...STAGES],
+  signals: [],
+  stages: [],
   events: [],
-  history: initialHistory,
-  latest: initialLatest,
+  history: {},
+  latest: {},
   gpsHistory: [],
   activeFields: [],
-  dataSource: 'sim',
-  sourceStatus: 'sim',
+  sourceStatus: 'standby',
   selectedEvent: null,
   dataVersion: 0,
   nowMs: Date.now(),
@@ -118,33 +108,6 @@ function pushGPS(t: number, lat: number, lon: number) {
   scheduleEmit()
 }
 
-function ingest(data: TelemetryBatch) {
-  const now = Date.now()
-  state.signals.forEach(m => { if (data[m.field] !== undefined) push(m.field, now, data[m.field]!) })
-  if (data.lat !== undefined && data.lon !== undefined) pushGPS(data.timestamp || now, data.lat, data.lon)
-}
-
-function flushHistory() {
-  state.signals.forEach(m => {
-    state.history[m.field] = []
-    state.latest[m.field] = { value: null, prev: null }
-  })
-  state.gpsHistory.length = 0
-  scheduleEmit()
-}
-
-// Raw writers used by the simulator's seedHistory, which bypasses the pipeline
-// (fixed timestamps, no latest updates, no trimming).
-function pushRawPoint(field: string, t: number, v: number) {
-  const h = state.history[field]
-  if (h) h.push({ t, v })
-}
-
-function pushRawGps(t: number, lat: number, lon: number) {
-  state.gpsHistory.push({ t, lat, lon })
-}
-
-// ─── SIGNAL ADOPTION (car mode) ──────────────────────────────────────────────
 function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
   state.signals = newSignals
   state.stages = newStages
@@ -157,12 +120,7 @@ function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
   scheduleEmit()
 }
 
-// ─── SOURCE STATE ────────────────────────────────────────────────────────────
-function setDataSource(src: DataSource) {
-  state.dataSource = src
-  scheduleEmit()
-}
-
+// ─── CONNECTION STATE ─────────────────────────────────────────────────────────
 function setSourceStatus(status: SourceStatus) {
   state.sourceStatus = status
   scheduleEmit()
@@ -184,38 +142,17 @@ function setActiveFields(fields: string[]) {
   scheduleEmit()
 }
 
-function toggleActiveField(field: string) {
-  const set = new Set(state.activeFields)
-  if (set.has(field)) set.delete(field)
-  else set.add(field)
-  state.activeFields = [...set].sort()
-  scheduleEmit()
-}
-
-function clearActiveFields() {
-  if (state.activeFields.length === 0) return
-  state.activeFields = []
-  scheduleEmit()
-}
-
 export {
-  clearActiveFields,
-  flushHistory,
   getSnapshot,
   getState,
   haversineMeters,
-  ingest,
   notifyNow,
   push,
   pushGPS,
-  pushRawGps,
-  pushRawPoint,
   replaceSignals,
   setActiveFields,
-  setDataSource,
   setEvents,
   setSelectedEvent,
   setSourceStatus,
   subscribe,
-  toggleActiveField,
 }

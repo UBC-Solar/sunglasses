@@ -34,9 +34,8 @@ export interface Latest {
   prev: number | null
 }
 
-export type DataSource = 'sim' | 'car'
-
-export type SourceStatus = 'sim' | 'standby' | 'connecting' | 'live'
+// Connection state of the Sunbeam data pipeline.
+export type SourceStatus = 'standby' | 'connecting' | 'live'
 
 export interface TelemetryState {
   signals: SignalDef[]
@@ -46,7 +45,6 @@ export interface TelemetryState {
   latest: Record<string, Latest>
   gpsHistory: GpsPoint[]
   activeFields: string[]
-  dataSource: DataSource
   sourceStatus: SourceStatus
   selectedEvent: string | null
   // Monotonic counter bumped once per emit cycle (coalesced pushes). React

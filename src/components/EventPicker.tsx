@@ -1,9 +1,9 @@
 import { onEventSelected, useEvents, useTelemetry } from '../telemetry'
 
 function EventPicker() {
-  const { dataSource, selectedEvent } = useTelemetry()
+  const { selectedEvent } = useTelemetry()
   const events = useEvents()
-  if (dataSource !== 'car' || events.length === 0) return null
+  if (events.length === 0) return null
 
   return (
     <div className="event-picker-wrap">

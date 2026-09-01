@@ -112,7 +112,6 @@ view (`MapTab.tsx:161`).
 `main.tsx:10` wraps `<App/>` in `<StrictMode/>`. In dev, effects mount → unmount →
 mount, and state initializers run twice. The codebase handles this by:
 - giving every effect a cleanup (see [react_patterns.md](react_patterns.md)),
-- `ensureSeeded()` guarding the sim's history seeding (`sim.ts:262`),
 - EChart disposing its chart in cleanup so the second init is fresh.
 
 ### 6. Car signals get default 0..1 plot ranges

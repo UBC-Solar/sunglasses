@@ -1,8 +1,8 @@
 import { TABS } from '../tabs'
 import type { TabId } from '../tabs'
+import { ConnectionStatus } from './ConnectionStatus'
 import { EventPicker } from './EventPicker'
 import { SearchBox } from './SearchBox'
-import { SourceToggle } from './SourceToggle'
 
 function Header({ activeTab, onTab, search, onSearch }: {
   activeTab: TabId
@@ -25,7 +25,7 @@ function Header({ activeTab, onTab, search, onSearch }: {
           </button>
         ))}
       </nav>
-      <SourceToggle />
+      <ConnectionStatus />
       <EventPicker />
       <SearchBox visible={activeTab === 'data'} value={search} onChange={onSearch} />
     </header>

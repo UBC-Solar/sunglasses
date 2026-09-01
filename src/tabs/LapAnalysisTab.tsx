@@ -29,8 +29,7 @@ interface LapPoint {
 // timestamp. The lap in effect at time t is the value of the latest LapIndex
 // sample with timestamp <= t (histories are time-sorted). Aligning by time —
 // rather than by array index — keeps grouping correct when signals stream at
-// different sample rates, as real Sunbeam data does; the simulator happens to
-// share timestamps, so it produces the same result as the old index pairing.
+// different sample rates, as real Sunbeam data does.
 // lapIndexField comes from the resolved CALC_MAPPING.lapIndex concept, so car
 // events that rename LapIndex still group correctly.
 function getLapData(
@@ -222,23 +221,12 @@ function LapChart({ sig, points }: {
 
 // ─── LAP ANALYSIS TAB ────────────────────────────────────────────────────────
 function LapAnalysisTab() {
-  const { signals, stages, history, dataSource, dataVersion } = useTelemetry()
+  const { signals, stages, history, dataVersion } = useTelemetry()
 
   const [agg, setAgg] = useState<AggMode>('mean')
   const [field, setField] = useState('')
   const [lapFrom, setLapFrom] = useState('1')
   const [lapTo, setLapTo] = useState('999')
-
-  // Clear the selection when the source changes; the previous metric belongs
-  // to a manifest that may not exist anymore. (Adjusted during render, per
-  // React's "adjusting state when a prop changes".)
-  const [prevSource, setPrevSource] = useState(dataSource)
-  if (prevSource !== dataSource) {
-    setPrevSource(dataSource)
-    setField('')
-    setLapFrom('1')
-    setLapTo('999')
-  }
 
   const calcFields = useMemo(() => resolveFields(signals, CALC_MAPPING), [signals])
   const lapIndexField = calcFields['lapIndex'] ?? null

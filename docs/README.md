@@ -10,18 +10,18 @@ file focuses on one aspect of the project, so pick the one you care about.
    TypeScript each do, and how they fit together. Also a full directory and
    component-tree tour. Start here if you're new.
 2. **[data_flow.md](data_flow.md)** — The single most important idea: how a
-   telemetry sample travels from the simulator (or car) all the way to a number
-   on screen, and how user clicks flow back the other way.
+   telemetry sample travels from the car all the way to a number on screen, and
+   how user clicks flow back the other way.
 3. **[telemetry.md](telemetry.md)** — The data layer in detail: the signal
-   manifest, the central store, the simulator, and the car API client.
-4. **[tabs.md](tabs.md)** — What each of the five tabs shows and how it's built.
+   manifest, the central store, and the Sunbeam API client.
+4. **[tabs.md](tabs.md)** — What each of the six tabs shows and how it's built.
 5. **[components.md](components.md)** — The shared components and the patterns
    they demonstrate.
 6. **[react_patterns.md](react_patterns.md)** — The React state concepts this
    codebase uses (`useState`, `useMemo`, `useSyncExternalStore`, controlled
    inputs, and more).
 7. **[sunbeam_api.md](sunbeam_api.md)** — The backend HTTP/SSE contract the app
-   talks to in Car mode.
+   talks to.
 8. **[development.md](development.md)** — Commands, config files, and gotchas
    for working on the project.
 
@@ -35,8 +35,8 @@ file focuses on one aspect of the project, so pick the one you care about.
 │   ├── main.tsx           # React entry point: renders <App />
 │   ├── App.tsx            # root component: header + sidebar + active tab
 │   ├── components/        # reusable UI (Header, Sidebar, charts, pickers…)
-│   ├── tabs/              # the 5 tab screens (Overview, Data, Map, Calc, Lap)
-│   ├── telemetry/         # the data layer (store, simulator, car client)
+│   ├── tabs/              # the 6 tab screens (Overview, Data, Map, Calc, Lap, Power)
+│   ├── telemetry/         # the data layer (store, Sunbeam client)
 │   ├── css/dashboard.css  # all styling
 │   └── lib/leaflet/       # vendored Leaflet (maps)
 └── package.json           # dependencies + scripts

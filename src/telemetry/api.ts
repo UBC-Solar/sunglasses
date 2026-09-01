@@ -1,4 +1,4 @@
-import { API_BASE_URL, PALETTE, SIGNALS } from './constants'
+import { API_BASE_URL, FIELD_KEY, PALETTE } from './constants'
 import { getState, push, pushGPS, replaceSignals, setEvents, setSelectedEvent, setSourceStatus } from './store'
 import type { ApiEvent, ApiSignal, SignalDef, StageDef, StreamBatch, StreamGps } from './types'
 
@@ -11,9 +11,8 @@ function assignColors(signals: ApiSignal[]): Record<string, string> {
 
 function apiSignalToSignal(s: ApiSignal, colorMap: Record<string, string>): SignalDef {
   const src = s.source || ''
-  const known = SIGNALS.find(sig => sig.field === s.name)
   return {
-    key: known ? known.key : s.name.replace(/^[A-Z]/, c => c.toLowerCase()),
+    key: FIELD_KEY[s.name] ?? s.name.replace(/^[A-Z]/, c => c.toLowerCase()),
     field: s.name,
     stage: src.toLowerCase(),
     label: s.name,
@@ -41,10 +40,8 @@ async function fetchSignals(eventName: string): Promise<ApiSignal[]> {
 }
 
 async function loadEvents() {
-  const src = getState().dataSource
   const events = await fetchEvents()
   setEvents(events)
-  if (getState().dataSource !== src) return // switched source mid-flight — ignore stale result
   const { selectedEvent } = getState()
   if (events.length === 1) {
     onEventSelected(events[0].name)
@@ -62,12 +59,11 @@ async function loadEvents() {
 let eventSelectionSeq = 0
 
 async function onEventSelected(eventName: string) {
-  const src = getState().dataSource
   const seq = ++eventSelectionSeq
   console.log('Selected event:', eventName)
   if (!eventName) return
   const apiSignals = await fetchSignals(eventName)
-  if (getState().dataSource !== src || seq !== eventSelectionSeq) return
+  if (seq !== eventSelectionSeq) return
   console.log('Signals returned:', apiSignals)
   if (!apiSignals.length) return
 

@@ -60,14 +60,14 @@ render (timers, subscriptions, DOM listeners, network).
 
 ```tsx
 useEffect(() => {
-  boot()          // start telemetry: seed + start sim
+  boot()          // start telemetry: connect to the Sunbeam pipeline
   return () => shutdown()   // cleanup when the component unmounts
 }, [])
 ```
 
 `App.tsx:26` boots the whole telemetry system this way. The empty `deps` array
 means "run once on mount". The returned function is the **cleanup** — React
-calls it on unmount, which stops the sim and disconnects the car stream.
+calls it on unmount, which disconnects the Sunbeam stream.
 
 ### Why every effect here returns a cleanup
 

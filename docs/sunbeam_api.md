@@ -50,8 +50,8 @@ via `apiSignalToSignal()` (`api.ts:12`):
 - `decimals`, `yMin`, `yMax` ← fixed defaults (0..1); `PlotCanvas` widens the
   domain when real values exceed them
 
-The app **adopts** this manifest: `replaceSignals()` swaps out the simulator's
-signals and wipes old history (`store.ts:146`).
+The app **adopts** this manifest: `replaceSignals()` swaps out the baseline
+static signals and wipes old history (`store.ts:118`).
 
 ### `GET /events/{event}/data/stream?signals=a,b,c`
 
@@ -114,6 +114,5 @@ select event → GET /events/{event}/signals   (manifest)
                      └── gps  → pushGPS
 ```
 
-Every incoming sample ends up in the same `store.ts` pipeline the simulator
-uses, so the UI is identical in sim and car modes (see
-[data_flow.md](data_flow.md)).
+Every incoming sample ends up in the same `store.ts` pipeline, so the UI never
+cares how the data got there (see [data_flow.md](data_flow.md)).

@@ -11,7 +11,6 @@ src/telemetry/
 ├── types.ts          # shared TypeScript shapes (SignalDef, Point, state…)
 ├── constants.ts      # API base URL, the signal manifest, stages, palette
 ├── store.ts          # the in-memory data store + subscription engine
-├── sim.ts            # the simulator (fake telemetry + seeded history)
 ├── api.ts            # the Sunbeam client (HTTP + live SSE stream)
 ├── signalMapping.ts  # maps app concepts → signal field names
 └── index.ts          # the public API: exports hooks + actions
@@ -52,8 +51,7 @@ interface TelemetryState {
   latest: Record<string, Latest>             // last value per signal
   gpsHistory: GpsPoint[]                     // GPS trace
   activeFields: string[]                     // signals plotted on Data tab
-  dataSource: 'sim' | 'car'                  // which source is active
-  sourceStatus: 'sim' | 'standby' | 'connecting' | 'live'
+  sourceStatus: 'standby' | 'connecting' | 'live'
   selectedEvent: string | null               // chosen car event
   dataVersion: number                        // bumped on every emit cycle
   nowMs: number                              // latest emit time
@@ -64,23 +62,24 @@ interface TelemetryState {
 whole app. Components never hold copies of telemetry data — they read from this
 single object.
 
-## constants.ts — the signal manifest
+## constants.ts — the field→key bridge
 
-`SIGNALS` (`src/telemetry/constants.ts:23`) is the list of every signal the
-**simulator** knows about — 38 signals grouped into stages:
+`FIELD_KEY` (`src/telemetry/constants.ts`) maps every Sunbeam field the car
+reports onto a stable concept key. On launch, the app connects to Sunbeam and
+**adopts** the car event's live manifest (via `replaceSignals`). Every adopted
+signal gets:
 
-- **ingress** — pack voltage, throttle, currents, speed, steering…
-- **power** — pack power, motor power
-- **energy** — two battery-energy estimates
-- **efficiency** — 1-hour, 5-minute, per-lap efficiency
-- **localization** — lap index, track position/distance
-- **weather** — temperature, irradiance, wind, precipitation
-- **soc** — state of charge
+- `label` = the dynamic name/unit the car reports (nothing hardcoded here),
+- `key` = `FIELD_KEY[field]` if known, otherwise the lowercased field name.
 
-`STAGES` gives each stage a label + color. `PALETTE` is the color cycle used
-when adopting **car** signals dynamically. `MAX_MS` (1 hour) is how much
-history is kept before trimming. `GPS_TELEPORT_THRESHOLD_M` (1000 m) resets the
-GPS trace if the car jumps farther than that.
+Regenerate `FIELD_KEY` from the live manifest with `npm run fetch-signals`
+(see `scripts/fetch-signals.mjs`) whenever the car's signal list changes. It
+preserves your existing key choices and auto-keys any new fields for review.
+
+`PALETTE` is the color cycle used when adopting car signals dynamically.
+`MAX_MS` (1 hour) is how much history is kept before trimming.
+`GPS_TELEPORT_THRESHOLD_M` (1000 m) resets the GPS trace if the car jumps
+farther than that.
 
 ## store.ts — the heart
 
@@ -92,9 +91,8 @@ GPS trace if the car jumps farther than that.
 const state: TelemetryState = { … }   // module-level singleton
 ```
 
-Mutations are the exported functions: `push`, `pushGPS`, `ingest`,
-`setActiveFields`, `replaceSignals`, `flushHistory`, etc. They all write into
-`state` and then notify listeners.
+Mutations are the exported functions: `push`, `pushGPS`, `setActiveFields`,
+`replaceSignals`, etc. They all write into `state` and then notify listeners.
 
 ### 2. Notify React (the subscription engine)
 
@@ -118,9 +116,10 @@ function scheduleEmit() {
 
 Two clever details:
 
-- **Coalescing.** A simulator tick pushes ~38 signals, each calling
-  `scheduleEmit`. Instead of 38 React re-renders, the first call schedules a
-  microtask; all 38 land before it runs, so React re-renders **once per tick**.
+- **Coalescing.** A Sunbeam `data` batch (or a backfilled history) pushes many
+  signals, each calling `scheduleEmit`. Instead of one React re-render per
+  push, the first call schedules a microtask; all of them land before it runs,
+  so React re-renders **once per batch**.
 - **Snapshot semantics.** `snapshot` is a *copy* of `state`, replaced only on
   emit. Between emits it stays the same object, which is exactly what React's
   `useSyncExternalStore` requires (see [react_patterns.md](react_patterns.md)).
@@ -139,68 +138,42 @@ Two clever details:
 new point is more than `GPS_TELEPORT_THRESHOLD_M` from the previous one, the
 trace is wiped and restarted (the car teleported / reconnected).
 
-`ingest(data)` is the convenience entry point used by callers that have one
-flat batch: it pushes every known signal that appears in the batch, and routes
-`lat`/`lon` to GPS history.
-
 There's also `getState()` (direct read of the live mutable state, for
 imperative code like chart draw loops that don't subscribe) vs `getSnapshot()`
 (the stable snapshot for React).
 
-## sim.ts — the simulator
-
-`sim.ts` makes the app work with no car:
-
-- **`startSim()`** runs `dummyTick()` every 500 ms
-  (`src/telemetry/sim.ts:179`). Each tick nudges every signal with a random
-  walk inside its valid range, advances lap index / track position on a 4-minute
-  lap cycle, picks the next GPS waypoint from a hardcoded track, and calls
-  `push`/`pushGPS`.
-- **`seedHistory()`** back-fills **3 laps of history** (one point every 2
-  seconds) so plots, map, calculations, and lap analysis have data *immediately*
-  on first load (`src/telemetry/sim.ts:189`).
-- **`ensureSeeded()`** guards against React StrictMode's double effect invocation
-  so seeding happens once per session.
-- `WAYPOINTS` is a pre-recorded GPS track the simulator drives around.
-
 ## api.ts — the car client
 
-`api.ts` talks to Sunbeam in Car mode (see [sunbeam_api.md](sunbeam_api.md)):
+`api.ts` talks to Sunbeam (see [sunbeam_api.md](sunbeam_api.md)):
 
 - **`fetchEvents()`** → `GET /events` — list of recording events.
 - **`fetchSignals(event)`** → `GET /events/{event}/signals` — the signal
   manifest for that event. The app *adopts* these dynamically via
-  `replaceSignals`, which swaps out the simulator's manifest.
+  `replaceSignals`, which swaps out the baseline static manifest.
 - **`onEventSelected(event)`** — fetches the manifest, builds `SignalDef`s,
   assigns colors by source (`assignColors`), then opens the live stream.
 - **`connectStream()`** — opens an SSE `EventSource` on
   `/events/{event}/data/stream?signals=…`. Handles three event types: `meta`
   (logged as a sanity check), `data` (signal batches), and `gps` (GPS batches).
-  Both `data` and `gps` batches feed the same `push` / `pushGPS` pipeline, so
-  the store doesn't care whether data came from the sim or the car.
+  Both `data` and `gps` batches feed the same `push` / `pushGPS` pipeline.
 - **`disconnectStream()`** — closes the `EventSource`. Reconnect logic is left
   to the browser: `EventSource` auto-reconnects and sends `Last-Event-ID` so the
   server can resume without gaps.
 
 ## signalMapping.ts — concepts, not names
 
-Tabs shouldn't hard-code `'VehicleVelocity'` everywhere, because a car event's
+Tabs shouldn't hard-code `'VehicleSpeed'` everywhere, because a car event's
 manifest may rename fields. `signalMapping.ts` fixes that with a concept table:
 
 ```ts
-const OVERVIEW_MAPPING = [
-  { key: 'soc',   names: ['SOC'] },
-  { key: 'speed', names: ['VehicleVelocity'] },
-  { key: 'lap',   names: ['LapIndex'] },
-  …
-]
+const OVERVIEW_MAPPING = ['speed', 'packVoltage', 'packCurrent', …] as const
 ```
 
 A tab says "I want the `speed` value", and `resolveFields()` finds which field
-in the *current* manifest provides it (exact match, then case-insensitive).
-Missing concepts resolve to `null` and render as `—`, with a one-time console
-warning. `useConceptValues()` / `useOverviewMapping()` wrap this in a hook so
-tabs get `{ soc: number | null, speed: number | null, … }` directly.
+in the *current* manifest provides it (via the `FIELD_KEY` field→key bridge in
+constants.ts). Missing concepts resolve to `null` and render as `—`, with a
+one-time console warning. `useConceptValues()` / `useOverviewMapping()` wrap
+this in a hook so tabs get `{ speed: number | null, … }` directly.
 
 ## index.ts — the public API
 
@@ -208,14 +181,13 @@ tabs get `{ soc: number | null, speed: number | null, … }` directly.
 re-exports:
 
 - **Hooks** (start with `use`): `useTelemetry`, `useSignals`, `useStages`,
-  `useLatest`, `useGpsHistory`, `useActiveFields`, `useDataSource`,
-  `useEvents`, `useSourceStatus`.
-- **Actions** (imperative calls): `boot`, `shutdown`, `setSource`,
-  `setActiveFields`, `toggleActiveField`, `clearActiveFields`,
+  `useLatest`, `useGpsHistory`, `useActiveFields`, `useEvents`,
+  `useSourceStatus`.
+- **Actions** (imperative calls): `boot`, `shutdown`, `setActiveFields`,
   `onEventSelected`, `loadEvents`, `connectStream`, `disconnectStream`,
-  `flushHistory`, `getState`, etc.
-- **Boot helpers:** `boot()` seeds the sim and starts it; `shutdown()` stops
-  everything (`src/telemetry/index.ts:95`).
+  `getState`, etc.
+- **Boot helpers:** `boot()` connects to the Sunbeam pipeline; `shutdown()`
+  closes the stream (`src/telemetry/index.ts:60`).
 
 `boot()`/`shutdown()` are called from `App.tsx:26` in a `useEffect` — start
 telemetry when the app mounts, tear it down when it unmounts.
@@ -223,8 +195,7 @@ telemetry when the app mounts, tear it down when it unmounts.
 ## How it all fits together
 
 ```
-sim.ts  ──pushes─┐
-api.ts ──pushes─┴──▶ store.ts (push / pushGPS / ingest)
+api.ts ──pushes──▶ store.ts (push / pushGPS)
                          │ scheduleEmit() → snapshot + notify
                          ▼
                   index.ts hooks (useTelemetry, useLatest, …)
@@ -233,6 +204,6 @@ api.ts ──pushes─┴──▶ store.ts (push / pushGPS / ingest)
 ```
 
 The beauty of this design: **`store.ts` is the only file that knows about data
-arrival, and the UI is the only thing that knows about rendering.** The
-simulator and the car client both funnel into the exact same pipeline, so the
-UI is identical regardless of source.
+arrival, and the UI is the only thing that knows about rendering.** Everything
+funnels through the one pipeline, so the UI never cares about how the data got
+there.

@@ -8,17 +8,17 @@ import type { SignalDef } from './types'
 // provide resolves to null, renders '—', and warns once.
 
 // ─── Concept tables ───────────────────────────────────────────────────────────
-// add key to value you want to see on overview tab here. must also add html in OverviewTab.tsx
+// Each key must resolve to a field the car actually reports (see FIELD_KEY in
+// constants.ts). Keys whose fields don't exist render '—' and warn once, so
+// keep only keys backed by a live signal. add key to value you want to see on
+// overview tab here. must also add html in OverviewTab.tsx
 export const OVERVIEW_MAPPING = [
-  'soc', 'speed', 'lap', 'trackDist', 'trackIndex',
-  'packVoltage', 'packCurrent', 'weakCell', 'packPower', 'motorPower',
-  'brake', 'ghi', 'eff5', 'eff1h', 'airTemp', 'windSpeed', 'windDir', 'zenith',
-  'nsm',
+  'speed', 'packVoltage', 'packCurrent', 'packPower', 'motorPower', 'brake',
 ] as const
 
 // to add signal: add key here, add calculation in calcTab, edit calcTab HTML (interface and html)
 export const CALC_MAPPING = [
-  'soc', 'speed', 'motorPower', 'packPower', 'eff5', 'eff1h', 'effLap', 'lap',
+  'speed', 'motorPower', 'packPower',
 ] as const
 
 export type OverviewKey = (typeof OVERVIEW_MAPPING)[number]

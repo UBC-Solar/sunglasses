@@ -1,27 +1,28 @@
 # The Tabs
 
-The app has five screens, switched from the header navigation. `src/tabs/index.ts`
+The app has six screens, switched from the header navigation. `src/tabs/index.ts`
 defines them:
 
 ```ts
-export type TabId = 'overview' | 'data' | 'map' | 'calc' | 'lapanalysis'
+export type TabId = 'overview' | 'data' | 'map' | 'calc' | 'lapanalysis' | 'power'
 
 export const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'data',     label: 'Data' },
-  { id: 'map',      label: 'Map' },
-  { id: 'calc',     label: 'Calculations' },
+  { id: 'overview',    label: 'Overview' },
+  { id: 'data',        label: 'Data' },
+  { id: 'map',         label: 'Map' },
+  { id: 'calc',        label: 'Calculations' },
   { id: 'lapanalysis', label: 'Lap Analysis' },
+  { id: 'power',       label: 'Power' },
 ]
 ```
 
 The header renders one button per entry; clicking one calls `onTab(t.id)`, which
 switches `App`'s `tab` state and renders the matching component
-(`App.tsx:52-56`). This document walks through each tab.
+(`App.tsx:52-58`). This document walks through each tab.
 
 ## Overview — `src/tabs/OverviewTab.tsx`
 
-A dashboard of live values, updated ~2×/second (once per sim tick).
+A dashboard of live values, updated as data arrives.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -36,10 +37,11 @@ A dashboard of live values, updated ~2×/second (once per sim tick).
 
 How it works:
 
-- It calls `useOverviewMapping()` (`signalMapping.ts:106`), which resolves the
-  manifest concepts (soc, speed, lap, packVoltage…) to current values.
-- Rendering is pure math on those values: SOC → percentage + bar color, speed →
-  km/h conversion, power → `k` formatting, brake/regen → state pills.
+- It calls `useOverviewMapping()` (`signalMapping.ts:66`), which resolves the
+  manifest concepts (speed, packVoltage, packCurrent, packPower, motorPower,
+  brake) to current values.
+- Rendering is pure math on those values: speed → km/h conversion, power → `k`
+  formatting, brake/regen → state pills.
 - Because it's driven by the concept mapping, a car event with a different
   manifest still renders — missing concepts just show `—`.
 
@@ -134,8 +136,6 @@ Notes:
 
 - Results **freeze** at analyse time: `fieldPts` is memoized against `results`,
   so mini-charts don't keep shifting as live data arrives (`CalcTab.tsx:229`).
-- Results are **cleared when the source changes** (sim ↔ car) since the
-  manifests differ (`CalcTab.tsx:365`).
 - `CalcTab` stays mounted even when it isn't the active tab (`App.tsx:55`) so
   its results/expansion state survive tab switches. The `active` prop toggles a
   CSS class only.
@@ -164,5 +164,5 @@ Output:
 
 Empty states are explicit and helpful: no selection, no lap data in manifest,
 no laps yet, no laps in range (`LapAnalysisTab.tsx:363`). The tab subscribes to
-`dataVersion` so new laps appear live as the sim or car completes them
+`dataVersion` so new laps appear live as the car completes them
 (`LapAnalysisTab.tsx:252`).

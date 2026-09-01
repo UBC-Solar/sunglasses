@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { getState, useDataSource } from '../telemetry'
+import { getState } from '../telemetry'
 import { CALC_MAPPING, resolveFields } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
 import DateTimePicker from '../components/DateTimePicker'
@@ -10,10 +10,9 @@ import { CHART, fmtVal, hexToRgba } from '../components/charts/theme'
 
 // Port of js/calculations.js. React owns the toolbar and the collapsible
 // sections; the mini time-series graphs render through ECharts (see MiniChart).
-// Stats resolve through CALC_MAPPING against the live manifest at Analyse time,
+// stats resolve through CALC_MAPPING against the live manifest at Analyse time,
 // so car events that rename or omit fields render '—' for the missing stats
-// instead of crashing. Switching source clears the results; nothing is shown
-// until Analyse is clicked again.
+// instead of crashing. Nothing is shown until Analyse is clicked again.
 
 // ─── ENGINE HELPERS ──────────────────────────────────────────────────────────
 function metricAt(hist: Point[] | undefined, t: number): number | null {
@@ -338,8 +337,6 @@ function CalcTab({ onOpenInData, active }: {
   onOpenInData?: (field: string, from: number, to: number) => void
   active?: boolean
 }) {
-  const source = useDataSource()
-
   const [mode, setMode] = useState<'time' | 'lap'>('time')
   const [lapSingle, setLapSingle] = useState(false)
   const [lapFrom, setLapFrom] = useState('1')
@@ -359,16 +356,6 @@ function CalcTab({ onOpenInData, active }: {
   const [openSections, setOpenSections] = useState<Set<string>>(new Set(['summary']))
   const [openStages, setOpenStages] = useState<Set<string>>(new Set())
   const [results, setResults] = useState<CalcResults | null>(null)
-
-  // Wipe any stale results the moment the source changes; a car event's
-  // manifest is different from sim's, so the previous numbers would be wrong.
-  // (Adjusted during render, per React's "adjusting state when a prop changes".)
-  const [prevSource, setPrevSource] = useState(source)
-  if (prevSource !== source) {
-    setPrevSource(source)
-    setResults(null)
-    setStatus(null)
-  }
 
   useEffect(() => () => {
     window.clearTimeout(flashTimer.current)

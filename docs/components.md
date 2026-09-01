@@ -7,15 +7,15 @@ and any patterns worth copying.
 
 ```
 src/components/
-├── Header.tsx        # top bar: logo, tab nav, source toggle, event picker, search
-├── Sidebar.tsx       # signal list grouped by stage (Data tab)
-├── EChart.tsx        # thin React wrapper around ECharts
-├── PlotCanvas.tsx    # the interactive time-series chart (Data tab)
-├── DateTimePicker.tsx# six-segment date/time input
-├── EventPicker.tsx   # car event dropdown (Car mode only)
-├── SearchBox.tsx     # signal search input
-├── SourceToggle.tsx  # Simulator / Car switch
-└── charts/theme.ts   # chart constants + formatting helpers
+├── Header.tsx          # top bar: logo, tab nav, connection status, event picker, search
+├── Sidebar.tsx         # signal list grouped by stage (Data tab)
+├── EChart.tsx          # thin React wrapper around ECharts
+├── PlotCanvas.tsx      # the interactive time-series chart (Data tab)
+├── DateTimePicker.tsx  # six-segment date/time input
+├── EventPicker.tsx     # car event dropdown
+├── SearchBox.tsx       # signal search input
+├── ConnectionStatus.tsx# Sunbeam pipeline status badge
+└── charts/theme.ts     # chart constants + formatting helpers
 ```
 
 ## EChart — `src/components/EChart.tsx`
@@ -70,7 +70,7 @@ ideas:
 Pure layout + wiring:
 
 - Renders the **logo**, one **tab button per entry in `TABS`** (from
-  `tabs/index.ts`), the `<SourceToggle>`, the `<EventPicker>`, and the
+  `tabs/index.ts`), the `<ConnectionStatus>`, the `<EventPicker>`, and the
   `<SearchBox>` (visible only on the Data tab).
 - It's **controlled by `App`**: `activeTab`, `onTab`, `search`, `onSearch` are
   props. Header never owns this state itself — a good example of lifting state
@@ -81,7 +81,7 @@ Pure layout + wiring:
 The signal picker on the Data tab:
 
 - Groups signals by **stage** with collapsible headers (`collapsed` set tracks
-  which stages are closed). Stages added later (car mode) start open.
+  which stages are closed). Stages added later (car manifest) start open.
 - Each row shows label, live value, and unit, with the stage color on the left.
 - Click = select (replaces), **Ctrl/⌘-click = toggle** (add/remove, max 3).
   `onSignalClick` (`Sidebar.tsx:27`) implements that logic and calls the store's
@@ -91,21 +91,20 @@ The signal picker on the Data tab:
 - Uses `useTelemetry()` directly for `signals`, `stages`, `latest`,
   `activeFields`.
 
-## SourceToggle — `src/components/SourceToggle.tsx`
+## ConnectionStatus — `src/components/ConnectionStatus.tsx`
 
-The Simulator / Car switch in the header:
+A small badge in the header showing the live state of the Sunbeam data
+pipeline:
 
-- Reads `useDataSource()` and `useSourceStatus()` from the store.
-- Clicking calls `setSource('sim' | 'car')` (`index.ts:70`), which stops the
-  sim, disconnects the stream, wipes stale history, and starts the new source.
-- The Car badge shows STANDBY / CONNECTING… / LIVE based on `sourceStatus`.
+- Reads `useSourceStatus()` from the store.
+- Shows **STANDBY / CONNECTING… / LIVE** based on `sourceStatus`.
 
 ## EventPicker — `src/components/EventPicker.tsx`
 
-In Car mode, a dropdown of the events from `GET /events`. Renders `null`
-entirely when not in car mode or there are no events. Selecting one calls
-`onEventSelected(name)` (`api.ts:62`), which fetches the manifest, adopts the
-signals, and opens the stream.
+A dropdown of the events from `GET /events`. Renders `null` entirely when no
+events are available. Selecting one calls `onEventSelected(name)`
+(`api.ts:62`), which fetches the manifest, adopts the signals, and opens the
+stream.
 
 ## SearchBox — `src/components/SearchBox.tsx`
 
@@ -140,10 +139,10 @@ Shared chart constants and helpers:
 ## Patterns worth noticing
 
 1. **Controlled components everywhere.** Header, SearchBox, DateTimePicker,
-   EventPicker, SourceToggle — they all receive `value` + `onChange`-style props
-   instead of owning state. This keeps the source of truth obvious.
+   EventPicker — they all receive `value` + `onChange`-style props instead of
+   owning state. This keeps the source of truth obvious.
 2. **Components that talk to the store do it via hooks** (`useTelemetry`,
-   `useDataSource`, `useEvents`) — never by importing `store` directly. Direct
+   `useSourceStatus`, `useEvents`) — never by importing `store` directly. Direct
    store access (`getState`) is reserved for imperative renderers (PlotCanvas,
    MapTab draw loops) that don't subscribe.
 3. **Effect + cleanup discipline.** Every effect that attaches DOM listeners or

@@ -21,8 +21,13 @@ export const CALC_MAPPING = [
   'speed', 'motorPower', 'packPower',
 ] as const
 
+export const POWER_MAPPING = [
+  'arrayPower', 'packVoltage',
+] as const
+
 export type OverviewKey = (typeof OVERVIEW_MAPPING)[number]
 export type CalcKey = (typeof CALC_MAPPING)[number]
+export type PowerKey = (typeof POWER_MAPPING)[number]
 
 // Warn once per key while it stays missing; if it later resolves and then
 // disappears again, warn once more. Prevents console spam during live ticks.
@@ -66,4 +71,8 @@ export function useConceptValues<T extends readonly string[]>(
 
 export function useOverviewMapping(): Record<OverviewKey, number | null> {
   return useConceptValues(OVERVIEW_MAPPING)
+}
+
+export function usePowerMapping(): Record<PowerKey, number | null> {
+  return useConceptValues(POWER_MAPPING)
 }

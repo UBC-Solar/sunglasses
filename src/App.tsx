@@ -54,8 +54,8 @@ function App() {
           {tab === 'data' && <DataTab jump={jump} />}
           {tab === 'map' && <MapTab />}
           <CalcTab onOpenInData={openInDataTab} active={tab === 'calc'} />
-          {tab === 'lapanalysis' && <LapAnalysisTab />}
-          {tab === 'power' && <PowerTab active/>}
+          {tab === 'lapanalysis' && <LapAnalysisTab />} 
+          {tab === 'power' && <PowerTab onOpenInData={openInDataTab} active/>}
         </div>
       </div>
     </div>

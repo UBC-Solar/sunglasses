@@ -211,48 +211,25 @@ header {
 .power-num-unit { font-family:var(--mono); font-size:11px; color:var(--muted); }
 
 .ov-tab-inner {
-  display:flex; align-items:center; justify-content:center;
+  display:flex; align-items:stretch; justify-content:center;
   min-height:100%; width:100%; padding:16px 0;
 }
 
 .ov-layout {
   display:grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: auto auto;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-auto-rows: 1fr;
   gap:1px;
   width:min(98vw, 1440px);
   background:var(--border2);
   border:1px solid var(--border2);
   box-shadow: 0 0 0 1px var(--border);
 }
-.ov-layout .ov-card:nth-child(5) { grid-column: span 1; }
-.ov-layout .ov-card:nth-child(6) { grid-column: span 1; }
-.ov-layout .ov-card:nth-child(7) { grid-column: span 2; }
-
-/* 2-column layout for medium screens */
-@media (max-width: 860px) {
-  .ov-layout {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .ov-layout .ov-card:nth-child(5) { grid-column: span 1; }
-  .ov-layout .ov-card:nth-child(6) { grid-column: span 1; }
-  .ov-layout .ov-card:nth-child(7) { grid-column: span 2; }
-}
-
-/* 1-column layout for narrow screens */
-@media (max-width: 480px) {
-  .ov-layout {
-    grid-template-columns: 1fr;
-  }
-  .ov-layout .ov-card:nth-child(5),
-  .ov-layout .ov-card:nth-child(6),
-  .ov-layout .ov-card:nth-child(7) { grid-column: span 1; }
-}
 
 .ov-card {
   background:var(--navy2);
   padding:18px 20px;
-  display:flex; flex-direction:column; gap:12px;
+  display:flex; flex-direction:column; justify-content:center; gap:12px;
   position:relative;
 }
 .ov-card::before {

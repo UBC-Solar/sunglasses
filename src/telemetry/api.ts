@@ -87,15 +87,33 @@ async function onEventSelected(eventName: string) {
 
 let telemetrySource: EventSource | null = null
 
-// GPS coordinates may arrive either inside a `data` batch as lat/lon keys, or on
-// a dedicated `gps` SSE event. Both are routed to GPS history (consumed by the
-// map tab), not the signal pipeline. Shape confirmed against real Sunbeam
-// output during first live-car test; both formats are handled defensively.
+// Real Sunbeam events (pipeline v3) expose GPS as ordinary signal fields —
+// LatitudeFiltered/LongitudeFiltered (smoothed/corrected position) and
+// LatitudeRaw/LongitudeRaw (raw receiver fix). Filtered is preferred; Raw is
+// only used if Filtered is absent/empty. The legacy transports — a dedicated
+// `lat`/`lon` key inside a `data` batch or a dedicated `gps` SSE event — don't
+// exist on this pipeline but are kept as last-resort fallbacks. GPS fields stay
+// in the signal pipeline (for the plot tabs) while a copy feeds gpsHistory.
 const GPS_KEYS = ['lat', 'lon']
+const GPS_FIELD_PAIRS: Array<[string, string]> = [
+  ['LatitudeFiltered', 'LongitudeFiltered'],
+  ['LatitudeRaw', 'LongitudeRaw'],
+  ['lat', 'lon'],
+]
+
+function gpsFieldPair(batch: StreamBatch): [string, string] | null {
+  for (const [latField, lonField] of GPS_FIELD_PAIRS) {
+    if (batch[latField] && batch[lonField]) return [latField, lonField]
+  }
+  return null
+}
 
 function extractGps(batch: StreamBatch): Array<{ t: number; lat: number; lon: number }> {
-  const lat = batch['lat']
-  const lon = batch['lon']
+  const pair = gpsFieldPair(batch)
+  if (!pair) return []
+  const [latField, lonField] = pair
+  const lat = batch[latField]
+  const lon = batch[lonField]
   if (!lat || !lon) return []
   const n = Math.min(lat.timestamps.length, lat.values.length, lon.timestamps.length, lon.values.length)
   const out: Array<{ t: number; lat: number; lon: number }> = []

@@ -37,15 +37,22 @@ function lapToTimeRange(lapNum: number): { tStart: number; tEnd: number } | null
 const CAR_ICON_HTML =
   '<div style="width:12px;height:12px;border-radius:50%;background:#c9a84c;border:2px solid #fff;box-shadow:0 0 6px #c9a84c88;"></div>'
 
+// Fallback view shown when no GPS points exist yet — Leaflet never tiles the
+// map until center/zoom are set, so an empty GPS history would otherwise leave
+// a permanent gray void.
+const DEFAULT_VIEW: [number, number] = [49.26, -123.246]
+const DEFAULT_ZOOM = 11
+
 function MapTab() {
   const { signals, gpsHistory } = useTelemetry()
 
-  // Color-by defaults to VehicleVelocity; falls back to the first manifest
-  // signal when the car mode manifest doesn't provide it.
+  // Color-by defaults to VehicleVelocity (VehicleSpeed on car manifests);
+  // falls back to the first manifest signal.
   const [colorBy, setColorByState] = useState(() => {
-    const def = getState().signals.some(s => s.field === 'VehicleVelocity')
-      ? 'VehicleVelocity'
-      : getState().signals[0]?.field ?? ''
+    const def = (
+      ['VehicleVelocity', 'VehicleSpeed'].find(f => getState().signals.some(s => s.field === f))
+      ?? getState().signals[0]?.field ?? ''
+    )
     return def
   })
   const colorByRef = useRef(colorBy)
@@ -67,7 +74,9 @@ function MapTab() {
   const replayTimerRef = useRef<number | null>(null)
   const replayIdxRef = useRef(0)
   const rangeRef = useRef({ start: 0, end: 1 })
-  const fittedRef = useRef(false)
+const fittedRef = useRef(false)
+const defaultViewRef = useRef(false)
+const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
   const prevLenRef = useRef(gpsHistory.length)
   const legendLoRef = useRef<HTMLSpanElement>(null)
   const legendHiRef = useRef<HTMLSpanElement>(null)
@@ -90,8 +99,19 @@ function MapTab() {
     if (replayMarkerRef.current) { replayMarkerRef.current.remove(); replayMarkerRef.current = null }
     const gps = getState().gpsHistory
     const n = gps.length
-    if (n < 1) return
-    if (n < 2) { map.setView([gps[0].lat, gps[0].lon], 15); return }
+    // With no GPS yet, park on the fallback view so the OSM base map still
+    // renders (Leaflet won't tile until center/zoom are set once).
+    if (n < 1) {
+      if (!defaultViewRef.current) { map.setView(DEFAULT_VIEW, DEFAULT_ZOOM); defaultViewRef.current = true }
+      return
+    }
+    // Single fix so far: snap to it (idempotent, re-runs until a 2nd point
+    // arrives — the early return above may have parked the map on the default
+    // view first, which is exactly why this isn't gated on defaultViewRef).
+    if (n < 2) {
+      map.setView([gps[0].lat, gps[0].lon], 15)
+      return
+    }
 
     const { start, end } = rangeRef.current
     const iStart = Math.floor(start * (n - 1))
@@ -125,26 +145,45 @@ function MapTab() {
     if (!fittedRef.current) {
       map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])), { padding: [24, 24] })
       fittedRef.current = true
+    } else if (lastRef.current && !map.getBounds().pad(0.1).contains([lastRef.current.lat, lastRef.current.lon])) {
+      // Live-follow: once the initial frame is set, refit only when the newest
+      // GPS point drives outside the current view — the camera chases the car
+      // during a long session instead of locking on the first frame forever,
+      // while staying stable while it stays on a fixed track.
+      map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])), { padding: [24, 24] })
     }
+    lastRef.current = pts[pts.length - 1]
   }, [])
 
   // Create the Leaflet map on mount; tear everything down on unmount.
   useEffect(() => {
     let cancelled = false
-    import('leaflet').then(mod => {
-      if (cancelled) return
-      // Vite's prod build emits Leaflet's UMD as a default-only export; the
-      // dev prebundle also exposes `default`, so read it explicitly.
-      const L = (mod as unknown as { default: typeof import('leaflet') }).default
-      leafletRef.current = L
-      const map = L.map('leafletMap', { zoomControl: true, attributionControl: true })
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors', maxZoom: 19,
-      }).addTo(map)
-      mapRef.current = map
-      rangeRef.current = { start: 0, end: 1 }
-      drawTrace()
-    })
+    import('leaflet')
+      .then(mod => {
+        if (cancelled) return
+        // Vite's prod build emits Leaflet's UMD as a default-only export; the
+        // dev prebundle also exposes `default`. Fall back to the namespace in
+        // case a future bundler exposes named exports instead.
+        const ns = mod as unknown as { default: typeof import('leaflet') }
+        const L = ns.default ?? (mod as typeof import('leaflet'))
+        leafletRef.current = L
+        const map = L.map('leafletMap', { zoomControl: true, attributionControl: true })
+        const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors', maxZoom: 19,
+        })
+        tiles.addTo(map)
+        tiles.on('tileerror', (e: { tile: HTMLImageElement }) => {
+          console.error('[map] tile failed to load:', e.tile?.src)
+        })
+        // Re-measure once the container has laid out; if Leaflet initializes
+        // before sizing is final it computes a zero-tile grid and never re-tiles.
+        map.whenReady(() => map.invalidateSize())
+        requestAnimationFrame(() => map.invalidateSize())
+        mapRef.current = map
+        rangeRef.current = { start: 0, end: 1 }
+        drawTrace()
+      })
+      .catch(err => console.error('[map] failed to import leaflet:', err))
     return () => {
       cancelled = true
       stopReplay()
@@ -160,7 +199,7 @@ function MapTab() {
   // teleport wipes history — reset the fit so the new area is reframed).
   useEffect(() => {
     const len = gpsHistory.length
-    if (len < prevLenRef.current) fittedRef.current = false
+    if (len < prevLenRef.current) { fittedRef.current = false; lastRef.current = null }
     prevLenRef.current = len
     if (!mapRef.current) return
     if (isPlayingRef.current) return

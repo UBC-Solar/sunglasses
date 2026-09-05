@@ -8,82 +8,48 @@ import { EChart } from '../components/EChart'
 import type { EChartsCoreOption } from '../components/EChart'
 import { CHART, fmtVal, hexToRgba } from '../components/charts/theme'
 
-// Port of js/calculations.js. React owns the toolbar and the collapsible
-// sections; the mini time-series graphs render through ECharts (see MiniChart).
-// stats resolve through CALC_MAPPING against the live manifest at Analyse time,
-// so car events that rename or omit fields render '—' for the missing stats
-// instead of crashing. Nothing is shown until Analyse is clicked again.
+// The Calculations tab reports the raw values of the signals it is configured
+// to show over a chosen time or lap range. No derived/calculated quantities
+// are computed here — every displayed number is the direct value (start, end,
+// min, max, mean) of a single signal over the range. Signal keys resolve
+// through CALC_MAPPING against the live manifest at Analyse time, so car
+// events that omit a field render '—' for that signal instead of crashing.
+// Nothing is shown until Analyse is clicked again.
 
 // ─── ENGINE HELPERS ──────────────────────────────────────────────────────────
-function metricAt(hist: Point[] | undefined, t: number): number | null {
-  if (!hist || !hist.length) return null
-  if (t <= hist[0].t) return hist[0].v
-  if (t >= hist[hist.length - 1].t) return hist[hist.length - 1].v
-  let lo = 0, hi = hist.length - 1
-  while (lo < hi - 1) {
-    const mid = (lo + hi) >> 1
-    if (hist[mid].t <= t) lo = mid
-    else hi = mid
+// Direct per-signal stats over the range. No cross-signal math.
+function summarize(pts: Point[] | undefined): { start: number | null; end: number | null; min: number | null; max: number | null; mean: number | null } {
+  if (!pts || !pts.length) return { start: null, end: null, min: null, max: null, mean: null }
+  let lo = Infinity, hi = -Infinity, sum = 0
+  for (const p of pts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v; sum += p.v }
+  return {
+    start: pts[0].v,
+    end: pts[pts.length - 1].v,
+    min: lo,
+    max: hi,
+    mean: sum / pts.length,
   }
-  const frac = (t - hist[lo].t) / (hist[hi].t - hist[lo].t || 1)
-  return hist[lo].v + frac * (hist[hi].v - hist[lo].v)
-}
-
-function integrate(hist: Point[] | undefined, tStart: number, tEnd: number): number {
-  if (!hist || !hist.length) return 0
-  const pts = hist.filter(p => p.t >= tStart && p.t <= tEnd)
-  if (pts.length < 2) return 0
-  let sum = 0
-  for (let i = 1; i < pts.length; i++) {
-    const dt = (pts[i].t - pts[i - 1].t) / 1000
-    sum += 0.5 * (pts[i - 1].v + pts[i].v) * dt
-  }
-  return sum
-}
-
-function average(hist: Point[] | undefined, tStart: number, tEnd: number): number | null {
-  const pts = hist ? hist.filter(p => p.t >= tStart && p.t <= tEnd) : []
-  if (!pts.length) return null
-  return pts.reduce((s, p) => s + p.v, 0) / pts.length
 }
 
 // ─── RESULT MODEL ────────────────────────────────────────────────────────────
-interface LapRow {
-  lap: number
-  durMin: number
-  avgSpeed: number | null
-  deltaSocPct: number | null
-  avgPackKw: number | null
-  eff: number | null
+interface SignalReport {
+  field: string
+  start: number | null
+  end: number | null
+  min: number | null
+  max: number | null
+  mean: number | null
 }
 
-// info for the data cards (not graphs)
 interface CalcResults {
   rangeLabel: string
-  durSec: number
-  avgSpeed: number | null
-  socStart: number | null
-  socEnd: number | null
-  deltaSoc: number | null
-  motorEnergyWh: number
-  packEnergyWh: number
-  avgMotorKw: number | null
-  avgPackKw: number | null
-  avgEff5: number | null
-  avgEff1h: number | null
-  avgEffLap: number | null
-  lapRows: LapRow[]
-  lapRangeUsed: { min: number; max: number } | null
+  reports: SignalReport[]
   from: number
   to: number
 }
 
 function fmt(v: number | null, dec: number): string {
   return v !== null && !isNaN(v) ? v.toFixed(dec) : '—'
-}
-
-function deltaFmt(v: number | null): string {
-  return v !== null ? (v > 0 ? '−' : '+') + fmt(Math.abs(v), 1) : '—'
 }
 
 // ─── BUILDING BLOCKS ─────────────────────────────────────────────────────────
@@ -124,9 +90,6 @@ function MiniChart({ m, pts, onOpen }: {
   pts: Point[]
   onOpen: () => void
 }) {
-  // ECharts re-lays out automatically on resize (ResizeObserver in the EChart
-  // wrapper), so collapsed stage groups render at their real width once
-  // expanded — the old canvas needed an explicit redraw there.
   const { option, showEmpty } = useMemo(() => {
     let yMin = 0, yMax = 1
     if (pts.length) {
@@ -222,10 +185,6 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
 }) {
   const { signals, stages } = getState()
 
-  // Stable per-field windows so MiniChart's option memo doesn't recompute on
-  // every ResultsView render (an inline .filter() would allocate a fresh array
-  // each time). Keyed on the results object, so the graphs freeze at what was
-  // analysed — the live history keeps growing behind it.
   const fieldPts = useMemo(() => {
     const { signals: sigs } = getState()
     const hists = getState().history
@@ -238,64 +197,57 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
     return map
   }, [results])
 
-  const durMin = results.durSec / 60
-  const socStartPct = results.socStart !== null ? results.socStart * 100 : null
-  const socEndPct = results.socEnd !== null ? results.socEnd * 100 : null
-  const deltaColor = results.deltaSoc !== null && results.deltaSoc > 0 ? 'var(--red)' : 'var(--green)'
+  const decFor = (field: string): number => {
+    const m = signals.find(s => s.field === field)
+    return m ? m.decimals : 1
+  }
 
-  // calc tab html
+  const signalFor = (field: string): { m: SignalDef | null } => {
+    const m = signals.find(s => s.field === field)
+    return { m: m ?? null }
+  }
+
+  if (!results.reports.length) {
+    return <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>{results.rangeLabel} — no signals resolved</div>
+  }
+
   return (
     <>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>{results.rangeLabel}</div>
 
-      <CalcSection id="summary" title="Summary" open={openSections.has('summary')} onToggle={onToggleSection}>
+      <CalcSection id="summary" title="Signals" open={openSections.has('summary')} onToggle={onToggleSection}>
         <div className="stat-grid">
-          <StatCard color="#60a5fa" label="Duration" value={fmt(durMin, 1)} unit="min" />
-          <StatCard color="#60a5fa" label="Avg Speed" value={fmt(results.avgSpeed, 2)} unit="m/s" />
-          <StatCard color="#3d9e6b" label="SOC Start" value={fmt(socStartPct, 1)} unit="%" />
-          <StatCard color="#3d9e6b" label="SOC End" value={fmt(socEndPct, 1)} unit="%" />
-          <StatCard color={deltaColor} label="Δ SOC" value={deltaFmt(results.deltaSoc !== null ? results.deltaSoc * 100 : null)} unit="%" />
+          {results.reports.map(r => {
+            const { m } = signalFor(r.field)
+            const color = m?.color ?? 'var(--text)'
+            const unit = m?.unit ?? ''
+            const dec = decFor(r.field)
+            return (
+              <StatCard key={r.field} color={color} label={m?.label ?? r.field} value={fmt(r.mean, dec)} unit={unit} />
+            )
+          })}
         </div>
       </CalcSection>
 
-      <CalcSection id="energy" title="Energy & Power" open={openSections.has('energy')} onToggle={onToggleSection}>
+      <CalcSection id="details" title="Start · End · Min · Max" open={openSections.has('details')} onToggle={onToggleSection}>
         <div className="stat-grid">
-          <StatCard color="#c94f3e" label="Motor Energy" value={fmt(results.motorEnergyWh, 1)} unit="Wh" />
-          <StatCard color="#f0a500" label="Pack Energy" value={fmt(results.packEnergyWh, 1)} unit="Wh" />
-          <StatCard color="#c94f3e" label="Avg Motor Power" value={fmt(results.avgMotorKw, 2)} unit="kW" />
-          <StatCard color="#f0a500" label="Avg Pack Power" value={fmt(results.avgPackKw, 2)} unit="kW" />
+          {results.reports.map(r => {
+            const { m } = signalFor(r.field)
+            const color = m?.color ?? 'var(--text)'
+            const unit = m?.unit ?? ''
+            const dec = decFor(r.field)
+            return (
+              <div key={r.field} className="stat-card" style={{ '--card-color': color } as CSSProperties}>
+                <div className="stat-card-label">{m?.label ?? r.field}</div>
+                <div className="stat-card-value">{fmt(r.start, dec)}<span className="stat-card-unit">{unit}</span></div>
+                <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 4 }}>
+                  End {fmt(r.end, dec)} · Min {fmt(r.min, dec)} · Max {fmt(r.max, dec)}
+                </div>
+              </div>
+            )
+          })}
         </div>
       </CalcSection>
-
-      <CalcSection id="efficiency" title="Efficiency" open={openSections.has('efficiency')} onToggle={onToggleSection}>
-        <div className="stat-grid">
-          <StatCard color="#a78bfa" label="Efficiency 5-min avg" value={fmt(results.avgEff5, 1)} unit="J/m" />
-          <StatCard color="#a78bfa" label="Efficiency 1-hr avg" value={fmt(results.avgEff1h, 1)} unit="J/m" />
-          <StatCard color="#a78bfa" label="Efficiency per Lap avg" value={fmt(results.avgEffLap, 1)} unit="J/m" />
-        </div>
-      </CalcSection>
-
-      {results.lapRows.length > 0 && (
-        <CalcSection id="lapbreakdown" title="Lap Breakdown" open={openSections.has('lapbreakdown')} onToggle={onToggleSection}>
-          <table className="lap-table">
-            <thead>
-              <tr><th>Lap</th><th>Duration</th><th>Avg Speed</th><th>Δ SOC</th><th>Avg Pack Power</th><th>Efficiency</th></tr>
-            </thead>
-            <tbody>
-              {results.lapRows.map(r => (
-                <tr key={r.lap}>
-                  <td className="td-num">{r.lap}</td>
-                  <td className="td-val">{fmt(r.durMin, 1)} min</td>
-                  <td className="td-val">{fmt(r.avgSpeed, 2)} m/s</td>
-                  <td className="td-val">{deltaFmt(r.deltaSocPct)}%</td>
-                  <td className="td-val">{fmt(r.avgPackKw, 2)} kW</td>
-                  <td className="td-val">{fmt(r.eff, 1)} J/m</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CalcSection>
-      )}
 
       <CalcSection id="charts" title="Time-Series Graphs" open={openSections.has('charts')} onToggle={onToggleSection}>
         <div className="chart-stages-wrap">
@@ -342,8 +294,6 @@ function CalcTab({ onOpenInData, active }: {
   const [lapFrom, setLapFrom] = useState('1')
   const [lapTo, setLapTo] = useState('1')
 
-  // Prefill to the last minute on mount (old prefillCalcInputs used the data
-  // tab's window; 60s is the fixed default here).
   const [fromDraft, setFromDraft] = useState(() => Date.now() - 60_000)
   const [toDraft, setToDraft] = useState(() => Date.now())
 
@@ -352,6 +302,12 @@ function CalcTab({ onOpenInData, active }: {
 
   const [status, setStatus] = useState<string | null>(null)
   const statusTimer = useRef(0)
+
+  // Whether the user has manually adjusted the time pickers. Until they do, the
+  // analysed range is recomputed from the store's live now at Analyse time so a
+  // long-open tab (or an event that starts streaming after mount) still targets
+  // the data that actually exists instead of a stale mount-time window.
+  const [rangeTouched, setRangeTouched] = useState(false)
 
   const [openSections, setOpenSections] = useState<Set<string>>(new Set(['summary']))
   const [openStages, setOpenStages] = useState<Set<string>>(new Set())
@@ -386,8 +342,7 @@ function CalcTab({ onOpenInData, active }: {
     })
   }
 
-
-  // this is the "calculation engine"
+  // Resolve the time range first, then report each signal's own values over it.
   const runCalculations = () => {
     const state = getState()
     const resolved = resolveFields(state.signals, CALC_MAPPING)
@@ -417,41 +372,28 @@ function CalcTab({ onOpenInData, active }: {
       t = ptsInRange[ptsInRange.length - 1].t
       lapRangeUsed = { min: lapMin, max: lapMax }
     } else {
-      if (!fromDraft || !toDraft || fromDraft >= toDraft) {
+      const from = rangeTouched ? fromDraft : getState().nowMs - 60_000
+      const to = rangeTouched ? toDraft : getState().nowMs
+      if (!rangeTouched) { setFromDraft(from); setToDraft(to) }
+      if (!from || !to || from >= to) {
         setFlash({ from: true, to: true })
         window.clearTimeout(flashTimer.current)
         flashTimer.current = window.setTimeout(() => setFlash({ from: false, to: false }), 1200)
         return
       }
-      f = fromDraft
-      t = toDraft
+      f = from
+      t = to
     }
 
-    const hists: Record<string, Point[]> = {}
-    state.signals.forEach(m => { hists[m.field] = state.history[m.field].filter(p => p.t >= f && p.t <= t) })
-
-    // Resolve a concept key to its manifest field's history points within the
-    // range; concepts the manifest can't provide resolve to [] (renders '—').
-    const histOf = (key: string): Point[] => {
+    // Report the direct values of every resolved signal over the range.
+    const reports: SignalReport[] = []
+    for (const key of CALC_MAPPING) {
       const field = resolved[key]
-      return field ? (hists[field] ?? []) : []
+      if (!field) continue
+      const pts = state.history[field].filter(p => p.t >= f && p.t <= t)
+      const s = summarize(pts)
+      reports.push({ field, ...s })
     }
-
-
-    // the actual calculations (the math)
-    const durSec = (t - f) / 1000
-    const avgSpeed = average(histOf('vehicleSpeed'), f, t)
-    const socHist = histOf('soc')
-    const socStart = socHist.length ? socHist[0].v : null
-    const socEnd = socHist.length ? socHist[socHist.length - 1].v : null
-    const deltaSoc = (socStart !== null && socEnd !== null) ? (socStart - socEnd) : null
-    const motorEnergyWh = integrate(histOf('motorPower'), f, t) / 3600
-    const packEnergyWh = integrate(histOf('packPower'), f, t) / 3600
-    const avgMotor = average(histOf('motorPower'), f, t)
-    const avgPack = average(histOf('packPower'), f, t)
-    const avgEff5 = average(histOf('eff5'), f, t)
-    const avgEff1h = average(histOf('eff1h'), f, t)
-    const avgEffLap = average(histOf('effLap'), f, t)
 
     let rangeLabel: string
     if (lapRangeUsed) {
@@ -463,50 +405,7 @@ function CalcTab({ onOpenInData, active }: {
       rangeLabel = `${ts(new Date(f))} → ${ts(new Date(t))}`
     }
 
-    const lapRows: LapRow[] = []
-    if (lapRangeUsed && lapRangeUsed.min !== lapRangeUsed.max) {
-      const lapHist = histOf('lapIndex')
-      for (let lap = lapRangeUsed.min; lap <= lapRangeUsed.max; lap++) {
-        const pts = lapHist.filter(p => Math.round(p.v) === lap)
-        if (!pts.length) continue
-        const lf = pts[0].t, lt = pts[pts.length - 1].t
-        const ldur = (lt - lf) / 1000
-        const lSocStart = metricAt(histOf('soc'), lf)
-        const lSocEnd = metricAt(histOf('soc'), lt)
-        const lDeltaSoc = (lSocStart !== null && lSocEnd !== null) ? (lSocStart - lSocEnd) * 100 : null
-        const lSpeed = average(histOf('vehicleSpeed'), lf, lt)
-        const lPower = average(histOf('packPower'), lf, lt)
-        const lEff = average(histOf('effLap'), lf, lt)
-        lapRows.push({
-          lap,
-          durMin: ldur / 60,
-          avgSpeed: lSpeed,
-          deltaSocPct: lDeltaSoc,
-          avgPackKw: lPower !== null ? lPower / 1000 : null,
-          eff: lEff,
-        })
-      }
-    }
-
-    setResults({
-      rangeLabel,
-      durSec,
-      avgSpeed,
-      socStart,
-      socEnd,
-      deltaSoc,
-      motorEnergyWh,
-      packEnergyWh,
-      avgMotorKw: avgMotor !== null ? avgMotor / 1000 : null,
-      avgPackKw: avgPack !== null ? avgPack / 1000 : null,
-      avgEff5,
-      avgEff1h,
-      avgEffLap,
-      lapRows,
-      lapRangeUsed,
-      from: f,
-      to: t,
-    })
+    setResults({ rangeLabel, reports, from: f, to: t })
     flashStatus('Done')
   }
 
@@ -520,9 +419,9 @@ function CalcTab({ onOpenInData, active }: {
 
         <div className={`calc-inputs-time${mode === 'time' ? '' : ' hidden'}`}>
           <span className="ts-label">From</span>
-          <DateTimePicker value={fromDraft} onChange={setFromDraft} flash={flash.from} />
+          <DateTimePicker value={fromDraft} onChange={v => { setRangeTouched(true); setFromDraft(v) }} flash={flash.from} />
           <span className="ts-label">To</span>
-          <DateTimePicker value={toDraft} onChange={setToDraft} flash={flash.to} />
+          <DateTimePicker value={toDraft} onChange={v => { setRangeTouched(true); setToDraft(v) }} flash={flash.to} />
         </div>
 
         <div className={`calc-inputs-lap${mode === 'lap' ? '' : ' hidden'}`}>

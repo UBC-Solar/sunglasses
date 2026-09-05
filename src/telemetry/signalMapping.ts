@@ -23,7 +23,12 @@ export const OVERVIEW_MAPPING = [
 
 // to add signal: add key here, add calculation in calcTab, edit calcTab HTML (interface and html)
 export const CALC_MAPPING = [
-  'vehicleSpeed', 'motorPower', 'packPower',
+  'vehicleSpeed', 'packVoltage', 'packCurrent', 'packPower', 'motorPower', 'brakePressed',
+  'arrayPower', 'mpptInputCurrentA', 'mpptInputCurrentB', 'mpptInputVoltageA', 'mpptInputVoltageB',
+  'maximumModuleVoltage', 'minimumModuleVoltage',
+  'motorCurrent', 'motorEfficiency', 'acceleratorPosition',
+  'integratedPackPower',
+  'lapIndex',
 ] as const
 
 export const POWER_MAPPING = [

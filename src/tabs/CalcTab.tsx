@@ -440,7 +440,7 @@ function CalcTab({ onOpenInData, active }: {
 
     // the actual calculations (the math)
     const durSec = (t - f) / 1000
-    const avgSpeed = average(histOf('speed'), f, t)
+    const avgSpeed = average(histOf('vehicleSpeed'), f, t)
     const socHist = histOf('soc')
     const socStart = socHist.length ? socHist[0].v : null
     const socEnd = socHist.length ? socHist[socHist.length - 1].v : null
@@ -474,7 +474,7 @@ function CalcTab({ onOpenInData, active }: {
         const lSocStart = metricAt(histOf('soc'), lf)
         const lSocEnd = metricAt(histOf('soc'), lt)
         const lDeltaSoc = (lSocStart !== null && lSocEnd !== null) ? (lSocStart - lSocEnd) * 100 : null
-        const lSpeed = average(histOf('speed'), lf, lt)
+        const lSpeed = average(histOf('vehicleSpeed'), lf, lt)
         const lPower = average(histOf('packPower'), lf, lt)
         const lEff = average(histOf('effLap'), lf, lt)
         lapRows.push({

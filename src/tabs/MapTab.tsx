@@ -75,8 +75,8 @@ function MapTab() {
   const replayIdxRef = useRef(0)
   const rangeRef = useRef({ start: 0, end: 1 })
 const fittedRef = useRef(false)
-const defaultViewRef = useRef(false)
-const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
+  const defaultViewRef = useRef(false)
+  const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
   const prevLenRef = useRef(gpsHistory.length)
   const legendLoRef = useRef<HTMLSpanElement>(null)
   const legendHiRef = useRef<HTMLSpanElement>(null)
@@ -88,6 +88,16 @@ const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
       replayTimerRef.current = null
     }
     setIsPlaying(false)
+  }, [])
+
+  // The selected color field must exist in the current manifest. The useState
+  // initializer above may have run before any event was selected (signals
+  // empty), leaving colorBy = ''; clause 1 then resolves to the first signal
+  // so the trace is never colored by a missing field.
+  const resolveColorField = useCallback((): string => {
+    const fields = getState().signals.map(s => s.field)
+    if (fields.includes(colorByRef.current)) return colorByRef.current
+    return fields[0] ?? ''
   }, [])
 
   const drawTrace = useCallback(() => {
@@ -119,7 +129,7 @@ const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
     const pts = gps.slice(iStart, iEnd + 1)
     if (pts.length < 2) return
 
-    const field = colorByRef.current
+    const field = resolveColorField()
     const mDef = getState().signals.find(x => x.field === field)
     const mHist = getState().history[field]
     const allVals: number[] = []
@@ -153,7 +163,7 @@ const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
       map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])), { padding: [24, 24] })
     }
     lastRef.current = pts[pts.length - 1]
-  }, [])
+  }, [resolveColorField])
 
   // Create the Leaflet map on mount; tear everything down on unmount.
   useEffect(() => {
@@ -205,6 +215,14 @@ const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
     if (isPlayingRef.current) return
     drawTrace()
   }, [gpsHistory.length, drawTrace])
+
+  // If the map opened before a manifest was loaded, colorBy is '' (or stale);
+  // derive the effective field at render so the dropdown and trace agree. Once
+  // the user picks a signal via the dropdown, colorBy is explicit and wins.
+  const colorFields = signals.map(s => s.field)
+  const effectiveColorBy = colorFields.includes(colorBy)
+    ? colorBy
+    : (['VehicleVelocity', 'VehicleSpeed'].find(f => colorFields.includes(f)) ?? colorFields[0] ?? '')
 
   const setColorBy = useCallback((field: string) => {
     colorByRef.current = field
@@ -278,7 +296,7 @@ const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
           <span className="plot-name">GPS Track</span>
           <div className="color-by">
             <span className="color-by-label">Color by</span>
-            <select value={colorBy} onChange={e => setColorBy(e.target.value)}>
+            <select value={effectiveColorBy} onChange={e => setColorBy(e.target.value)}>
               {signals.map(s => (
                 <option key={s.field} value={s.field}>{s.label}</option>
               ))}

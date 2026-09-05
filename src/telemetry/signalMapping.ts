@@ -13,12 +13,17 @@ import type { SignalDef } from './types'
 // keep only keys backed by a live signal. add key to value you want to see on
 // overview tab here. must also add html in OverviewTab.tsx
 export const OVERVIEW_MAPPING = [
-  'speed', 'packVoltage', 'packCurrent', 'packPower', 'motorPower', 'brake',
+  'vehicleSpeed', 'packVoltage', 'packCurrent', 'packPower', 'motorPower', 'brakePressed',
+  'arrayPower', 'mpptInputCurrentA', 'mpptInputCurrentB', 'mpptInputVoltageA', 'mpptInputVoltageB',
+  'maximumModuleVoltage', 'minimumModuleVoltage',
+  'motorCurrent', 'motorEfficiency', 'acceleratorPosition',
+  'integratedPackPower',
+  'lapIndex',
 ] as const
 
 // to add signal: add key here, add calculation in calcTab, edit calcTab HTML (interface and html)
 export const CALC_MAPPING = [
-  'speed', 'motorPower', 'packPower',
+  'vehicleSpeed', 'motorPower', 'packPower',
 ] as const
 
 export const POWER_MAPPING = [

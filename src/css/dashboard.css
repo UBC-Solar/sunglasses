@@ -263,6 +263,10 @@ header {
 .ov-track-bar-bg { height:2px; background:var(--navy5); overflow:hidden; margin-top:6px; }
 .ov-track-bar-fill { height:100%; background:linear-gradient(90deg,#3d9e6b,#c8a84b); transition:width .5s ease; }
 
+/* Generic horizontal progress bar (throttle, etc.) */
+.ov-progress-bar-bg { height:3px; background:var(--navy5); overflow:hidden; }
+.ov-progress-bar-fill { height:100%; background:linear-gradient(90deg,#60a5fa,#38bdf8); transition:width .5s ease; }
+
 .ov-pills { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .ov-state-pill {
   display:flex; align-items:center; gap:6px;

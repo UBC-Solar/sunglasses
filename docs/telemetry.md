@@ -166,14 +166,15 @@ Tabs shouldn't hard-code `'VehicleSpeed'` everywhere, because a car event's
 manifest may rename fields. `signalMapping.ts` fixes that with a concept table:
 
 ```ts
-const OVERVIEW_MAPPING = ['speed', 'packVoltage', 'packCurrent', …] as const
+const OVERVIEW_MAPPING = ['vehicleSpeed', 'packVoltage', 'packCurrent', …] as const
 ```
 
-A tab says "I want the `speed` value", and `resolveFields()` finds which field
-in the *current* manifest provides it (via the `FIELD_KEY` field→key bridge in
-constants.ts). Missing concepts resolve to `null` and render as `—`, with a
-one-time console warning. `useConceptValues()` / `useOverviewMapping()` wrap
-this in a hook so tabs get `{ speed: number | null, … }` directly.
+A tab says "I want the `vehicleSpeed` value", and `resolveFields()` finds which
+field in the *current* manifest provides it (via the `FIELD_KEY` field→key
+bridge in constants.ts). Missing concepts resolve to `null` and render as `—`,
+with a one-time console warning. `useConceptValues()` / `useOverviewMapping()`
+wrap this in a hook so tabs get `{ vehicleSpeed: number | null, … }`
+directly.
 
 ## index.ts — the public API
 

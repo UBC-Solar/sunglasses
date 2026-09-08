@@ -7,6 +7,7 @@ import DateTimePicker from '../components/DateTimePicker'
 import { PlotCanvas } from '../components/PlotCanvas'
 import type { View } from '../components/PlotCanvas'
 import { buildCsv } from './exportCsv'
+import type { JumpRequest } from './index'
 
 // Port of js/data.js + js/datetime-widget.js. React owns the toolbar/legend
 // (rendered declaratively); the time-series plot renders through ECharts from a
@@ -18,12 +19,6 @@ const PRESETS = [
   { s: 300, label: '5m' },
   { s: 600, label: '10m' },
 ]
-
-export interface JumpRequest {
-  field: string
-  from: number
-  to: number
-}
 
 function DataTab({ jump }: { jump?: JumpRequest | null }) {
   const { signals, activeFields } = useTelemetry()

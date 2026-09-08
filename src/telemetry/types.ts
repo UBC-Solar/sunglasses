@@ -57,13 +57,6 @@ export interface TelemetryState {
   nowMs: number
 }
 
-export interface TelemetryBatch {
-  timestamp?: number
-  lat?: number
-  lon?: number
-  [field: string]: number | undefined
-}
-
 export interface ApiEvent {
   name: string
   status: string

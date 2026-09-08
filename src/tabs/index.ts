@@ -8,3 +8,13 @@ export const TABS: ReadonlyArray<{ id: TabId; label: string }> = [
   { id: 'lapanalysis', label: 'Lap Analysis' },
   { id: 'power', label: 'Power' },
 ]
+
+// Shared across tabs: open a signal in the Data tab frozen to a range, and the
+// jump request DataTab consumes to do so.
+export type OpenInData = (field: string, from: number, to: number) => void
+
+export interface JumpRequest {
+  field: string
+  from: number
+  to: number
+}

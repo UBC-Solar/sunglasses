@@ -2,14 +2,11 @@ import { useTelemetry } from '../telemetry'
 import { OVERVIEW_MAPPING, resolveFields, useOverviewMapping } from '../telemetry/signalMapping'
 import type { OverviewKey } from '../telemetry/signalMapping'
 import type { SignalDef } from '../telemetry/types'
+import { fmt } from '../components/charts/theme'
 
 // NOTE: Overview renders by mapping key (vehicleSpeed, packVoltage, …) resolved
 // by signalMapping.ts against the current signal manifest. If an event's
 // manifest omits a key, its card shows '—' (plus one console warning).
-function fmt(v: number | null, dec: number): string {
-  return v !== null && !isNaN(v) ? v.toFixed(dec) : '—'
-}
-
 function powerFmt(v: number | null): string {
   if (v === null || isNaN(v)) return '—'
   return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toString()

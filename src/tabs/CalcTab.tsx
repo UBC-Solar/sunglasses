@@ -3,10 +3,11 @@ import type { CSSProperties, ReactNode } from 'react'
 import { getState } from '../telemetry'
 import { CALC_MAPPING, resolveFields } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
+import type { OpenInData } from './index'
 import DateTimePicker from '../components/DateTimePicker'
 import { EChart } from '../components/EChart'
-import type { EChartsCoreOption } from '../components/EChart'
-import { CHART, fmtVal, hexToRgba } from '../components/charts/theme'
+import { miniLineOption } from '../components/charts/miniLine'
+import { fmt } from '../components/charts/theme'
 
 // The Calculations tab reports the raw values of the signals it is configured
 // to show over a chosen time or lap range. No derived/calculated quantities
@@ -48,10 +49,6 @@ interface CalcResults {
   to: number
 }
 
-function fmt(v: number | null, dec: number): string {
-  return v !== null && !isNaN(v) ? v.toFixed(dec) : '—'
-}
-
 // ─── BUILDING BLOCKS ─────────────────────────────────────────────────────────
 function StatCard({ color, label, value, unit }: {
   color: string
@@ -90,67 +87,11 @@ function MiniChart({ m, pts, onOpen }: {
   pts: Point[]
   onOpen: () => void
 }) {
-  const { option, showEmpty } = useMemo(() => {
-    let yMin = 0, yMax = 1
-    if (pts.length) {
-      let lo = Infinity, hi = -Infinity
-      for (const p of pts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v }
-      yMin = lo; yMax = hi
-      if (yMax - yMin < 1e-9) { yMin -= 1; yMax += 1 }
-    }
+  const showEmpty = pts.length < 2
+  const option = useMemo(() => {
     const tA = pts.length ? pts[0].t : 0
     const tB = pts.length ? pts[pts.length - 1].t : 1
-    const showSecs = tB - tA < 90000
-
-    const option = {
-      animation: false,
-      grid: { left: 40, right: 8, top: 8, bottom: 20 },
-      xAxis: {
-        type: 'time',
-        min: tA,
-        max: tB,
-        axisLine: { lineStyle: { color: CHART.axis, width: 1 } },
-        axisTick: { show: false },
-        axisLabel: {
-          color: CHART.label,
-          fontFamily: CHART.font,
-          fontSize: CHART.fontSmall,
-          formatter: (val: number) => {
-            const d = new Date(val)
-            const pad = (n: number) => String(n).padStart(2, '0')
-            return showSecs
-              ? `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-              : `${pad(d.getHours())}:${pad(d.getMinutes())}`
-          },
-        },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: 'value',
-        min: yMin,
-        max: yMax,
-        splitNumber: 4,
-        axisLine: { lineStyle: { color: CHART.axis, width: 1 } },
-        axisTick: { show: false },
-        axisLabel: {
-          color: CHART.label,
-          fontFamily: CHART.font,
-          fontSize: CHART.fontSmall,
-          formatter: (val: number) => fmtVal(val, m.decimals),
-        },
-        splitLine: { show: true, lineStyle: { color: CHART.grid, width: 0.5 } },
-      },
-      series: [{
-        type: 'line',
-        data: pts.map(p => [p.t, p.v]),
-        showSymbol: false,
-        animation: false,
-        lineStyle: { color: m.color, width: 1.5 },
-        itemStyle: { color: m.color },
-        areaStyle: { color: hexToRgba(m.color, 0.09) },
-      }],
-    } as EChartsCoreOption
-    return { option, showEmpty: pts.length < 2 }
+    return miniLineOption(pts, m.color, m.decimals, tA, tB)
   }, [m, pts])
 
   return (
@@ -181,34 +122,33 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
   onToggleSection: (id: string) => void
   openStages: Set<string>
   onToggleStage: (id: string) => void
-  onOpenInData?: (field: string, from: number, to: number) => void
+  onOpenInData?: OpenInData
 }) {
+  // Freeze of { signals, stages, history } at analyse time: results never
+  // redraw as live data keeps arriving.
   const { signals, stages } = getState()
 
   const fieldPts = useMemo(() => {
-    const { signals: sigs } = getState()
-    const hists = getState().history
+    const { signals, history } = getState()
     const map = new Map<string, Point[]>()
-    sigs.forEach(s => {
-      const h = hists[s.field]
+    signals.forEach(s => {
+      const h = history[s.field]
       if (!h) return
       map.set(s.field, h.filter(p => p.t >= results.from && p.t <= results.to))
     })
     return map
   }, [results])
 
-  const decFor = (field: string): number => {
-    const m = signals.find(s => s.field === field)
-    return m ? m.decimals : 1
-  }
-
-  const signalFor = (field: string): { m: SignalDef | null } => {
-    const m = signals.find(s => s.field === field)
-    return { m: m ?? null }
-  }
+  const metricFor = (field: string): SignalDef | null =>
+    signals.find(s => s.field === field) ?? null
 
   if (!results.reports.length) {
     return <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>{results.rangeLabel} — no signals resolved</div>
+  }
+
+  const card = (r: SignalReport): { m: SignalDef | null; color: string; unit: string; dec: number } => {
+    const m = metricFor(r.field)
+    return { m, color: m?.color ?? 'var(--text)', unit: m?.unit ?? '', dec: m?.decimals ?? 1 }
   }
 
   return (
@@ -218,10 +158,7 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
       <CalcSection id="summary" title="Signals" open={openSections.has('summary')} onToggle={onToggleSection}>
         <div className="stat-grid">
           {results.reports.map(r => {
-            const { m } = signalFor(r.field)
-            const color = m?.color ?? 'var(--text)'
-            const unit = m?.unit ?? ''
-            const dec = decFor(r.field)
+            const { m, color, unit, dec } = card(r)
             return (
               <StatCard key={r.field} color={color} label={m?.label ?? r.field} value={fmt(r.mean, dec)} unit={unit} />
             )
@@ -232,10 +169,7 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
       <CalcSection id="details" title="Start · End · Min · Max" open={openSections.has('details')} onToggle={onToggleSection}>
         <div className="stat-grid">
           {results.reports.map(r => {
-            const { m } = signalFor(r.field)
-            const color = m?.color ?? 'var(--text)'
-            const unit = m?.unit ?? ''
-            const dec = decFor(r.field)
+            const { m, color, unit, dec } = card(r)
             return (
               <div key={r.field} className="stat-card" style={{ '--card-color': color } as CSSProperties}>
                 <div className="stat-card-label">{m?.label ?? r.field}</div>
@@ -286,7 +220,7 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
 
 // ─── CALC TAB ────────────────────────────────────────────────────────────────
 function CalcTab({ onOpenInData, active }: {
-  onOpenInData?: (field: string, from: number, to: number) => void
+  onOpenInData?: OpenInData
   active?: boolean
 }) {
   const [mode, setMode] = useState<'time' | 'lap'>('time')

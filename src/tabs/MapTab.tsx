@@ -8,8 +8,6 @@ import type { CircleMarker, Map as LeafletMap, Marker } from 'leaflet'
 // imported dynamically inside a mount effect (it touches window/document at
 // module load), which also keeps this module SSR-safe for renderToString smokes.
 
-//TODO: map tab only support per-lap
-
 function metricToColor(norm: number): string {
   const r = norm < .5 ? Math.round(76 + (201 - 76) * norm * 2) : Math.round(201 + (224 - 201) * (norm - .5) * 2)
   const g = norm < .5 ? Math.round(175 + (168 - 175) * norm * 2) : Math.round(168 + (92 - 168) * (norm - .5) * 2)
@@ -74,7 +72,7 @@ function MapTab() {
   const replayTimerRef = useRef<number | null>(null)
   const replayIdxRef = useRef(0)
   const rangeRef = useRef({ start: 0, end: 1 })
-const fittedRef = useRef(false)
+  const fittedRef = useRef(false)
   const defaultViewRef = useRef(false)
   const lastRef = useRef<{ t: number; lat: number; lon: number } | null>(null)
   const prevLenRef = useRef(gpsHistory.length)

@@ -15,6 +15,9 @@ import { CHART, TOOLTIP_CSS, fmtClock, fmtVal, hexToRgba } from './charts/theme'
 // canvas widget exactly (4%/notch wheel zoom pivoting at the cursor, 0.3× drag
 // pan, pinch, 5s–1h clamp, any pan/zoom freezes the window, dbl-click resets).
 
+// this does not use the Echarts streaming API (appendData); using it caused bugs when ctrl clicking to
+// overlay charts on top of each other. perhaps can revisit later
+
 export interface View {
   staticMode: boolean
   staticFrom: number | null

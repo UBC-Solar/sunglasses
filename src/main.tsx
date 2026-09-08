@@ -4,14 +4,9 @@ import './lib/leaflet/leaflet.css'
 import './css/dashboard.css'
 import App from './App.tsx'
 
-// Entry point file
-
+// TODO: data still scrolling back once every ~20 seconds
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
-
-
-
-//TODO: data still scrolling back once every ~20 seconds

@@ -1,20 +1,17 @@
-// array power and pack voltage, last min graphs and curr value
-// and changes i want to do.
+// Live view of array power and pack voltage: last-minute graphs plus the
+// current value. Clicking a chart opens that signal in the Data tab.
 
 import { useMemo } from 'react'
-import { useTelemetry } from  '../telemetry'
+import { useTelemetry } from '../telemetry'
 import { POWER_MAPPING, resolveFields, usePowerMapping } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
+import type { OpenInData } from './index'
 import { EChart } from '../components/EChart'
-import type { EChartsCoreOption } from '../components/EChart'
-import { CHART, fmtVal, hexToRgba } from '../components/charts/theme'
+import { miniLineOption } from '../components/charts/miniLine'
+import { fmt } from '../components/charts/theme'
 
 // Window shown on both power graphs and sent along on a data-tab jump
 const WINDOW_MS = 60_000
-
-function fmt(v: number | null, dec: number): string {
-    return v !== null && !isNaN(v) ? v.toFixed(dec) : '-'
-}
 
 function PowerRow({ m, hist, value, nowMs, onOpen }: {
   m?: SignalDef
@@ -26,60 +23,10 @@ function PowerRow({ m, hist, value, nowMs, onOpen }: {
   const { option, showEmpty } = useMemo(() => {
     if (!m) return { option: null, showEmpty: true }
     const pts = hist ? hist.filter(p => p.t >= nowMs - WINDOW_MS && p.t <= nowMs) : []
-    let yMin = 0, yMax = 1
-    if (pts.length) {
-      let lo = Infinity, hi = -Infinity
-      for (const p of pts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v }
-      yMin = lo; yMax = hi
-      if (yMax - yMin < 1e-9) { yMin -= 1; yMax += 1 }
+    return {
+      option: miniLineOption(pts, m.color, m.decimals, nowMs - WINDOW_MS, nowMs),
+      showEmpty: pts.length < 2,
     }
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const option = {
-      animation: false,
-      grid: { left: 46, right: 12, top: 10, bottom: 22 },
-      xAxis: {
-        type: 'time',
-        min: nowMs - WINDOW_MS,
-        max: nowMs,
-        axisLine: { lineStyle: { color: CHART.axis, width: 1 } },
-        axisTick: { show: false },
-        axisLabel: {
-          color: CHART.label,
-          fontFamily: CHART.font,
-          fontSize: CHART.fontSmall,
-          formatter: (val: number) => {
-            const d = new Date(val)
-            return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-          },
-        },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: 'value',
-        min: yMin,
-        max: yMax,
-        splitNumber: 4,
-        axisLine: { lineStyle: { color: CHART.axis, width: 1 } },
-        axisTick: { show: false },
-        axisLabel: {
-          color: CHART.label,
-          fontFamily: CHART.font,
-          fontSize: CHART.fontSmall,
-          formatter: (val: number) => fmtVal(val, m.decimals),
-        },
-        splitLine: { show: true, lineStyle: { color: CHART.grid, width: 0.5 } },
-      },
-      series: [{
-        type: 'line',
-        data: pts.map(p => [p.t, p.v]),
-        showSymbol: false,
-        animation: false,
-        lineStyle: { color: m.color, width: 1.5 },
-        itemStyle: { color: m.color },
-        areaStyle: { color: hexToRgba(m.color, 0.09) },
-      }],
-    } as EChartsCoreOption
-    return { option, showEmpty: pts.length < 2 }
   }, [m, hist, nowMs])
 
   return (
@@ -103,16 +50,15 @@ function PowerRow({ m, hist, value, nowMs, onOpen }: {
   )
 }
 
-function PowerTab({ active, onOpenInData }: {
-  active: boolean
-  onOpenInData?: (field: string, from: number, to: number) => void
+function PowerTab({ onOpenInData }: {
+  onOpenInData?: OpenInData
 }) {
   const { signals, history, nowMs } = useTelemetry()
   const values = usePowerMapping()
   const resolved = useMemo(() => resolveFields(signals, POWER_MAPPING), [signals])
 
   return (
-    <div id="powerTab" className={active ? 'active' : ''}>
+    <div id="powerTab">
       <div className="power-grid">
         {POWER_MAPPING.map(key => {
           const field = resolved[key]

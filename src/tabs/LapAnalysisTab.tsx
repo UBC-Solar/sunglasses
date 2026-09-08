@@ -30,8 +30,8 @@ interface LapPoint {
 // sample with timestamp <= t (histories are time-sorted). Aligning by time —
 // rather than by array index — keeps grouping correct when signals stream at
 // different sample rates, as real Sunbeam data does.
-// lapIndexField comes from the resolved CALC_MAPPING.lapIndex concept, so car
-// events that rename LapIndex still group correctly.
+// lapIndexField comes from the resolved lapIndex concept, so car events that
+// rename LapIndex still group correctly.
 function getLapData(
   signals: SignalDef[],
   history: Record<string, Point[]>,

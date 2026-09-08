@@ -5,13 +5,13 @@
 //
 // - Picks the first event that returns signals (default the running Sunbeam at
 //   the base URL, falling back to a realtime event if present).
-// - Preserves the existing field → key choices already in constants.ts.
+// - Preserves the existing field → key choices already in constants.ts. (FIELD_KEY)
 // - Adds any newly-observed field with an auto-derived key (camelCase), and
 //   prints those so you can review/rename them by hand.
 // - Writes constants.ts and confirms the diff.
 //
 // This is a dev-time tool only: the app still adopts signals dynamically at
-// runtime and never depends on this script.
+// runtime if the signal key does not exist in FIELD_KEY
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

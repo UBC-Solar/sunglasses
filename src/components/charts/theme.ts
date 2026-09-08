@@ -26,6 +26,11 @@ export function fmtVal(v: number, decimals: number): string {
   return v.toFixed(decimals <= 1 ? 1 : 2)
 }
 
+// Display value for stat readouts: null/invalid → '—'.
+export function fmt(v: number | null, dec: number): string {
+  return v !== null && !isNaN(v) ? v.toFixed(dec) : '—'
+}
+
 export function fmtClock(t: number): string {
   const d = new Date(t)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`

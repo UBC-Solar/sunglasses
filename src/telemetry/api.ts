@@ -175,14 +175,7 @@ function connectStream() {
 }
 
 export {
-  assignColors,
-  apiSignalToSignal,
-  connectStream,
   disconnectStream,
-  extractGps,
-  fetchEvents,
-  fetchSignals,
   loadEvents,
   onEventSelected,
-  pushStreamBatch,
 }

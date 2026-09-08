@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './lib/leaflet/leaflet.css'
 import './css/dashboard.css'
-import App from './App.tsx'
+import App from './App'
 
 // TODO: data still scrolling back once every ~20 seconds
 createRoot(document.getElementById('root')!).render(

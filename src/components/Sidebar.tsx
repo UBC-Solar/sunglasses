@@ -12,7 +12,7 @@ function Sidebar({ show, open, onToggle, search }: {
   const query = search.trim().toLowerCase()
 
   // Collapsed stage groups. Not tracking "open" — everything starts open, and
-  // stages added later (e.g. car mode signal adoption) are open until closed.
+  // stages adopted later (new event selected) stay open until closed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const toggleStage = (id: string) => {

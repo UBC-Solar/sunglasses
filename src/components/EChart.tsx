@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { MutableRefObject } from 'react'
 import * as echarts from 'echarts/core'
-import type { EChartsType } from 'echarts/core'
-import type { EChartsCoreOption } from 'echarts/core'
+import type { EChartsCoreOption, EChartsType } from 'echarts/core'
 import { LineChart, ScatterChart } from 'echarts/charts'
 import {
   GridComponent,

@@ -1,92 +1,44 @@
 # Sunglasses
 
-A real-time telemetry dashboard. It streams data
-from the car over the Sunbeam API and renders the data as numbers, graphs and a map.
-Features like per-lap analysis and signals like solar irradiance are not available in "car"
-(real data) mode because Sunbeam V2 (UBC Solar's newest data pipeline) does not handle
-that data yet. They should be availble in the future. When no real data is available the
-dashboard can be fed with fake data in "sim" mode.
+A real-time telemetry dashboard for the UBC Solar car. Streams live sensors
+(speed, voltage, power, GPS, …) from the **Sunbeam** API and renders them as
+numbers, plots, a color-coded map, per-lap statistics, and calculations.
 
-Built with **React + TypeScript**, bundled with **Vite**, and wrapped in an
+Built with **React + TypeScript**, bundled with **Vite**, wrapped in an
 **Electron** desktop shell.
 
 ## Requirements
 
-You need **Node.js** (v20 or newer) installed on your computer. Node.js comes
-with **npm** (a package manager) automatically.
+- Node.js v20+ (comes with npm)
 
-### Installing Node.js
-
-Go to https://nodejs.org and download the **LTS** (long-term support) version.
-Run the installer with the default settings — nothing else is needed. Close and
-re-open your terminal after installing, then verify:
-
-```bash
-node --version    # should print v20+
-npm --version     # should print a version number
-```
-
-## Installing the app
-
-First, clone the repository
+## Install & run
 
 ```bash
 git clone https://github.com/UBC-Solar/sunglasses.git
-```
-
-Then, navigate into the project and install dependencies
-
-```bash
+cd sunglasses
 npm install
-```
-
-Now, you can run the app using this command
-
-```bash
 npm run electron:dev
 ```
 
-## Usage
+Requires `npm run dev` for browser-only (faster) development.
 
-All commands run from the repo root. Use `npm run electron:dev` to run the dashboard on your machine. A window with the dashboard should pop up.
+## Data sources
 
-### Sim mode
+- **Simulator** (default) — fake telemetry + 3 seeded laps; every tab works
+  immediately, no backend needed.
+- **Car** — live data streamed from Sunbeam. Click **Car** in the header,
+  pick an event, and the app connects. Sunbeam's HTTP API is expected on port
+  `8000` (the dev proxy forwards `/events` there).
 
-Sim mode is the **default** and needs _nothing_: no Sunbeam, no backend, no env
-vars. Just launch the app (any way above) and it starts feeding fake telemetry —
-38 channels plus 3 seeded laps of history, so every tab (plots, map, per-lap
-analysis, calculations) works immediately. The header's source toggle already
-sits on **Simulator**:
+## Docs
 
-### Car mode
-
-Car mode streams real telemetry from **Sunbeam** over HTTP/SSE. How the app
-finds Sunbeam depends on how you launched it.
-
-1. **Launch Sunbeam** on the machine that talks to the car (see the Sunbeam repo
-   for instructions — the app expects its HTTP API on port `8000`).
-2. **Launch the app** (any way above) and click **Car** in the header's source
-   toggle.
-3. **Pick an event** from the dropdown; the app pulls the signal manifest,
-   connects the live stream, and starts rendering.
-
-### Switching sources
-
-- **Simulator** — default; generates fake telemetry + 3 seeded laps of history
-  so plots, map, calculations, and lap analysis all work immediately.
-- **Car** — live data streamed from Sunbeam.
-
-## Documentation
-
-This was a basic overview on how to get the dashboard working. The documentation files below go into technical detail about how the dashboard works.
-
-| Document                                         | What it covers                                            |
-| ------------------------------------------------ | --------------------------------------------------------- |
-| [docs/overview.md](docs/overview.md)             | React + Electron + TypeScript, and the app structure      |
-| [docs/telemetry.md](docs/telemetry.md)           | The whole telemetry system (store, simulator, API client) |
-| [docs/data_flow.md](docs/data_flow.md)           | How a telemetry sample travels to the screen              |
-| [docs/tabs.md](docs/tabs.md)                     | The five tabs and what they do                            |
-| [docs/components.md](docs/components.md)         | Shared components and patterns                            |
-| [docs/react_patterns.md](docs/react_patterns.md) | React state concepts used in this codebase                |
-| [docs/sunbeam_api.md](docs/sunbeam_api.md)       | The backend API contract the app talks to                 |
-| [docs/development.md](docs/development.md)       | Commands, configs, and known gotchas                      |
+| Document                                        | What it covers                                    |
+| ----------------------------------------------- | ------------------------------------------------- |
+| [docs/overview.md](docs/overview.md)            | App structure and the React/Electron/TS split     |
+| [docs/telemetry.md](docs/telemetry.md)          | The telemetry layer (store, API client, mapping)  |
+| [docs/data_flow.md](docs/data_flow.md)          | How a sample travels from the car to the screen   |
+| [docs/tabs.md](docs/tabs.md)                    | The six tabs                                      |
+| [docs/components.md](docs/components.md)        | Shared components                                 |
+| [docs/react_patterns.md](docs/react_patterns.md)| React state concepts used here                    |
+| [docs/sunbeam_api.md](docs/sunbeam_api.md)      | The backend API contract                          |
+| [docs/development.md](docs/development.md)      | Commands, config, and gotchas                     |

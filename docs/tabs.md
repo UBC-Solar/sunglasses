@@ -1,168 +1,83 @@
 # The Tabs
 
-The app has six screens, switched from the header navigation. `src/tabs/index.ts`
-defines them:
+Six screens switched from the header nav (`src/tabs/index.ts`):
+Overview, Data, Map, Calculations, Lap Analysis, Power.
 
-```ts
-export type TabId = 'overview' | 'data' | 'map' | 'calc' | 'lapanalysis' | 'power'
+## Overview — `OverviewTab.tsx`
 
-export const TABS = [
-  { id: 'overview',    label: 'Overview' },
-  { id: 'data',        label: 'Data' },
-  { id: 'map',         label: 'Map' },
-  { id: 'calc',        label: 'Calculations' },
-  { id: 'lapanalysis', label: 'Lap Analysis' },
-  { id: 'power',       label: 'Power' },
-]
-```
+Live dashboard of the core signals (speed, battery, power, solar, cells, drive,
+energy, lap). Values come from `useOverviewMapping()` (OVERVIEW_MAPPING
+concept keys → values), so an event whose manifest lacks a signal just shows
+`—`.
+Rendering is math on those values: km/h conversion, `k` power formatting,
+brake/regen pills, cell-balance color.
 
-The header renders one button per entry; clicking one calls `onTab(t.id)`, which
-switches `App`'s `tab` state and renders the matching component
-(`App.tsx:52-58`). This document walks through each tab.
+## Data — `DataTab.tsx`
 
-## Overview — `src/tabs/OverviewTab.tsx`
+Time-series plots. Up to 3 signals selected via the sidebar (`activeFields` in
+the store).
 
-A dashboard of live values, updated as data arrives.
+- **Live / Static modes** — `staticMode` local state. Live rides the store's
+  `nowMs`; static freezes a `from`/`to` range (typed or panned/zoomed). The
+  range is passed to PlotCanvas as a memoized `view`.
+- **Pan/zoom** — handled imperatively in PlotCanvas (wheel, drag, pinch,
+  dbl-click); every interaction calls `onWindow(from, to)` → static mode.
+- **Export CSV** — static mode only; `exportCsv.ts` builds
+  `timestamp_utc, elapsed_s, <fields…>` rows.
+- **Jump requests** — accepts a `jump` prop (from Calc/Power) that freezes the
+  range.
 
-```
-┌──────────────────────────────────────────────────────────┐
-│ SOC  ████████░░ 72.5%     Speed  15.2 m/s  54.7 km/h     │
-│ Lap  4 · Track 2268/5040 m                               │
-│ Battery: V 120.1 · A 48.0 · Weak cell 3.80V              │
-│ Power:  Pack 5800W · Motor 5500W  [Brake OFF][Regen ON]  │
-│ Solar:  GHI 700 · Eff 5-min 300 · Eff 1-hr 280 (J/m)     │
-│ Weather: 28.0°C · 3.5 m/s · 180° · Zenith 42°            │
-└──────────────────────────────────────────────────────────┘
-```
+### PlotCanvas
 
-How it works:
+Builds the ECharts option in a `useMemo` — one yAxis + line series per signal,
+windowed via binary search (`sliceWindow`). Y-domain zooms into visible data
+when inside the manifest range, else widens so traces never clip. Live mode
+adds a last-sample endpoint dot; live axis labels show relative `-Ns`.
 
-- It calls `useOverviewMapping()` (`signalMapping.ts:66`), which resolves the
-  manifest concepts (speed, packVoltage, packCurrent, packPower, motorPower,
-  brake) to current values.
-- Rendering is pure math on those values: speed → km/h conversion, power → `k`
-  formatting, brake/regen → state pills.
-- Because it's driven by the concept mapping, a car event with a different
-  manifest still renders — missing concepts just show `—`.
+## Map — `MapTab.tsx`
 
-## Data — `src/tabs/DataTab.tsx`
+Leaflet GPS trace, colored by a selected signal.
 
-The time-series plot tab: pick signals in the sidebar, see them plotted, pan /
-zoom / freeze a range, export CSV.
+- Leaflet is **dynamically imported** in a mount effect (it touches
+  `window`/`document` at import; dynamic import keeps it SSR-safe).
+- `drawTrace()` colors each GPS point by the nearest sample of the chosen
+  signal (`nearestMetric` + `metricToColor` gradient). It re-runs on each emit.
+- **Range controls** are lap-based: a lap range (or "Single lap") resolved to a
+  `[start, end]` fraction of the trace via the `LapIndex` history.
+- **Replay** animates a car marker along the trace at 1×/5×/10×/30× via
+  `setTimeout` scaled by real inter-sample gaps.
+- Teleport: the store wipes `gpsHistory` on a >1 km jump; the map refits.
 
-Key pieces:
+## Calculations — `CalcTab.tsx`
 
-- **`activeFields`** — lives in the store, set from the sidebar. Up to 3 signals
-  (Ctrl/⌘-click to add more).
-- **Two modes** (a `staticMode` boolean in local state):
-  - **Live** — the plot window rides along, always showing the last `windowSec`
-    seconds. Presets: 30s / 1m / 5m / 10m.
-  - **Static** — the window is frozen to a `from`/`to` range you type in two
-    `DateTimePicker`s, or that you pan/zoom to. The badge reads **FROZEN**.
-- **`view`** (`DataTab.tsx:63`) — a memoized object describing the window:
-  `{ staticMode, staticFrom, staticTo, windowSec, activeFields }`. It's passed
-  to `PlotCanvas`, which uses its identity to know when the frozen frame must
-  redraw.
-- **Pan / zoom** — handled imperatively inside `PlotCanvas` (wheel = zoom at
-  cursor, drag = pan, dbl-click = reset). Every interaction calls back
-  `onWindow(from, to)`, which puts `DataTab` into static mode with that range
-  (`applyWindow`, `DataTab.tsx:85`).
-- **Export CSV** — only in static mode; `exportCsv.ts` builds rows with
-  `timestamp_utc`, `elapsed_s`, then one column per active signal.
-- **Jump requests** — clicking a mini-chart in the Calculations tab lands here
-  frozen to that range (see [data_flow.md](data_flow.md), "the third flow").
+Raw per-signal stats (`start`, `end`, `min`, `max`, `mean`) over a chosen time
+range or lap range. No cross-signal math.
 
-### PlotCanvas — `src/components/PlotCanvas.tsx`
+1. Pick Time (two DateTimePickers) or Laps, click **Analyse**.
+2. `runCalculations()` resolves CALC_MAPPING keys, slices each signal's
+   history to the range, and summarizes it.
+3. Results render in collapsible sections with one **mini-chart** per signal;
+   clicking a mini-chart jumps to the Data tab frozen to that range
+   (`onOpenInData`). Mini-charts are built with the shared
+   `components/charts/miniLine.ts` option.
 
-The plotting component. Important ideas:
+CalcTab stays **mounted even when inactive** so results/expansion survive tab
+switches; the `active` prop only toggles the CSS class.
 
-- It builds an **ECharts `option` object** declaratively in a `useMemo`
-  (`PlotCanvas.tsx:85`): one `yAxis` + one line series per active signal,
-  windowed to the visible range with binary search (`sliceWindow`).
-- The y-domain *zooms into the visible data* when it sits inside the manifest's
-  nominal range, and *widens* when it doesn't (car signals with default 0..1
-  bounds) so traces are never clamped off-screen (`PlotCanvas.tsx:104`).
-- Interactions are **not** ECharts' built-ins — they're hand-attached DOM
-  listeners (`PlotCanvas.tsx:276`) to match the original canvas widget's exact
-  feel. Live-mode axis labels show relative `-Ns` from "now".
-- In live mode a small "endpoint dot" scatter rides the last sample of each
-  series (`PlotCanvas.tsx:153`).
+## Lap Analysis — `LapAnalysisTab.tsx`
 
-## Map — `src/tabs/MapTab.tsx`
+Compares one metric across laps: one dot per lap, trend line, stats row
+(shown/total, mean, best, worst, trend).
 
-A Leaflet map showing the GPS trace, colored by a selected signal.
+`getLapData()` groups every sample into laps **by timestamp** (which lap was in
+effect at sample time), not by array index — correct when signals stream at
+different rates. Controls: metric dropdown (grouped by stage), aggregation
+(mean/median/max/min; min/max tooltips show when the extreme happened), lap
+range. Recomputes live via the `dataVersion` store bump. Explicit empty states
+(no metric, no lap data, no laps yet, out of range).
 
-- **Leaflet is loaded dynamically** inside a mount effect (`MapTab.tsx:146`)
-  because it touches `window`/`document` at import time; dynamic import keeps
-  the module SSR-safe.
-- **`drawTrace()`** (called on every store emit while data grows, `MapTab.tsx:96`)
-  colors each GPS point by the nearest sample of the chosen signal
-  (`nearestMetric` + `metricToColor` gradient).
-- **Range controls** — per-lap only: a lap number range (or "Single lap"),
-  resolved through `lapToTimeRange` using the `LapIndex` history. "Apply"
-  converts the range to a `[start, end]` fraction of the full trace
-  (`rangeRef`).
-- **Replay** — a car marker animates along the trace at 1×/5×/10×/30× speed,
-  driven by `setTimeout` steps scaled by real inter-sample gaps
-  (`MapTab.tsx:243`).
-- **Teleport handling** — the store wipes the trace if GPS jumps > 1 km; the map
-  resets its "fitted" flag so the new area gets reframed (`MapTab.tsx:175`).
+## Power — `PowerTab.tsx`
 
-## Calculations — `src/tabs/CalcTab.tsx`
-
-Analyze a chosen time range (or lap range) and get stats: duration, avg speed,
-SOC delta, motor/pack energy, efficiency, per-lap breakdown, and mini graphs.
-
-Flow:
-
-1. Pick **Time** (two `DateTimePicker`s) or **Laps** (lap numbers), hit
-   **Analyse**.
-2. `runCalculations()` (`CalcTab.tsx:400`) resolves the concept fields via
-   `CALC_MAPPING`, finds the actual timestamps (lap mode maps lap numbers →
-   time span through the `LapIndex` history), slices each signal's history to
-   the range, and computes the stats:
-   - `average()` — mean of values in range.
-   - `integrate()` — trapezoidal integration (W → Wh via `/3600`).
-   - per-lap rows use `metricAt()` (linear interpolation at a timestamp) to get
-     SOC at lap boundaries.
-3. Results render in collapsible sections (**Summary**, **Energy & Power**,
-   **Efficiency**, **Lap Breakdown**, **Time-Series Graphs**) — the `openSections`
-   set tracks which are expanded.
-4. Each signal's **mini-chart** (a `MiniChart`, `CalcTab.tsx:122`) is an ECharts
-   line graph of that signal over the analysed range. Clicking one calls
-   `onOpenInData(field, from, to)` → jumps to the Data tab frozen to that range.
-
-Notes:
-
-- Results **freeze** at analyse time: `fieldPts` is memoized against `results`,
-  so mini-charts don't keep shifting as live data arrives (`CalcTab.tsx:229`).
-- `CalcTab` stays mounted even when it isn't the active tab (`App.tsx:55`) so
-  its results/expansion state survive tab switches. The `active` prop toggles a
-  CSS class only.
-
-## Lap Analysis — `src/tabs/LapAnalysisTab.tsx`
-
-Compare one metric across laps: one dot per lap, connected by a trend line.
-
-Data preparation — `getLapData()` (`LapAnalysisTab.tsx:36`) is the interesting
-part. It groups every signal sample into laps **by time**, not by array index:
-for each sample, it walks the `LapIndex` history and finds which lap was in
-effect at that timestamp. This stays correct when signals stream at different
-sample rates, as real Sunbeam data does.
-
-Controls:
-
-- **Metric** dropdown — any signal, grouped by stage.
-- **Aggregation** — mean / median / max / min. For min/max, the tooltip and
-  stats show *when* in the lap the extreme happened (`lapExtremeTime`).
-- **Lap range** — filter the dots to a subset.
-
-Output:
-
-- A scatter/trend chart (`LapChart`, `LapAnalysisTab.tsx:101`).
-- A stats row: shown/total laps, mean, best, worst, and trend (first → last).
-
-Empty states are explicit and helpful: no selection, no lap data in manifest,
-no laps yet, no laps in range (`LapAnalysisTab.tsx:363`). The tab subscribes to
-`dataVersion` so new laps appear live as the car completes them
-(`LapAnalysisTab.tsx:252`).
+Live last-minute graphs + current values for `arrayPower` and `packVoltage`
+(the POWER_MAPPING). Clicking a chart opens that signal in the Data tab. Built
+on the same `miniLine` option as Calc's mini-charts; mounted only when active.

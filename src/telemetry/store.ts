@@ -40,12 +40,6 @@ function scheduleEmit() {
   })
 }
 
-function notifyNow() {
-  bumpVersion()
-  snapshot = { ...state }
-  listeners.forEach(l => l())
-}
-
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
@@ -145,8 +139,6 @@ function setActiveFields(fields: string[]) {
 export {
   getSnapshot,
   getState,
-  haversineMeters,
-  notifyNow,
   push,
   pushGPS,
   replaceSignals,

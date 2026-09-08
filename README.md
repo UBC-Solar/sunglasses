@@ -20,15 +20,20 @@ npm install
 npm run electron:dev
 ```
 
-Requires `npm run dev` for browser-only (faster) development.
+`npm run dev` also works — browser-only and faster for development (the same
+code, just without the Electron window).
 
 ## Data sources
 
-- **Simulator** (default) — fake telemetry + 3 seeded laps; every tab works
-  immediately, no backend needed.
-- **Car** — live data streamed from Sunbeam. Click **Car** in the header,
-  pick an event, and the app connects. Sunbeam's HTTP API is expected on port
-  `8000` (the dev proxy forwards `/events` there).
+All data comes from **Sunbeam** — there is no bundled simulator. On launch the
+app lists the backend's recording events; pick one in the header dropdown and it
+fetches that event's signal manifest and opens a live stream. No signal values
+render until an event is selected.
+
+Sunbeam's HTTP API is expected on port `8000`: the Vite dev server proxies
+`/events` there (`vite.config.ts`), so `API_BASE_URL` stays empty in dev.
+Packaged Electron builds set `VITE_API_BASE` (e.g. `http://localhost:8000`) at
+build time instead.
 
 ## Docs
 

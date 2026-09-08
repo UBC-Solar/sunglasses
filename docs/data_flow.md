@@ -42,7 +42,7 @@ Where state lives:
 | State | Lives in | Changed by |
 | --- | --- | --- |
 | Telemetry (history, latest, GPS) | `store.ts` | `push`, `pushGPS` |
-| Connection status, events, selected event | `store.ts` | `setSourceStatus`, `onEventSelected` |
+| Connection status, events, selected event | `store.ts` | `setSourceStatus` / `setEvents` / `onEventSelected` |
 | Active plot fields | `store.ts` | `setActiveFields` |
 | Active tab / search / jump | `App.tsx` | `setTab`, `setSearch`, `setJump` |
 | Each tab's local UI (mode, ranges, drafts) | the tab component | local setters |

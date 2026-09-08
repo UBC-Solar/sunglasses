@@ -7,8 +7,8 @@ Big-picture description of the app and how the technologies fit together.
 A telemetry dashboard for the UBC Solar car. The car streams sensor data (pack
 voltage, motor power, speed, GPS, …) over the Sunbeam HTTP/SSE API; the app
 renders it as live readings, time-series plots, a color-coded GPS map with
-replay, lap analysis, and calculations. It works in Car mode (real Sunbeam) or
-Simulator mode (fake data, default).
+replay, lap analysis, and calculations. There is no bundled simulator — every
+number on screen comes from a live Sunbeam event you pick in the header.
 
 ## The stack
 

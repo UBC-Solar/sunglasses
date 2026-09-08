@@ -1,7 +1,7 @@
 # Sunbeam API Contract
 
-The endpoints the app uses in Car mode (from `src/telemetry/api.ts`). This is
-the contract the app *expects*; Sunbeam's full API may have more.
+The endpoints the app uses (from `src/telemetry/api.ts`). This is the contract
+the app *expects*; Sunbeam's full API may have more.
 
 ## Base URL
 

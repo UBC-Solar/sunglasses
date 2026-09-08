@@ -46,8 +46,8 @@ async function loadEvents() {
   if (events.length === 1) {
     onEventSelected(events[0].name)
   } else if (selectedEvent && events.some(e => e.name === selectedEvent)) {
-    // Returning to Car mode: reconnect the previously selected event so the
-    // stream resumes without the user having to re-pick it in the dropdown.
+    // Reconnect the previously selected event so the stream resumes without
+    // the user having to re-pick it in the dropdown.
     onEventSelected(selectedEvent)
   } else if (selectedEvent && !events.some(e => e.name === selectedEvent)) {
     setSelectedEvent('') // remembered event no longer available — reset picker

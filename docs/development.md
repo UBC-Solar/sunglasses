@@ -46,8 +46,9 @@ There is **no test suite**. The "tests" are `npm run build` (type-check) and
 5. **StrictMode double-invocation** — every effect must return a cleanup
    (EChart disposes the chart, listeners are removed, etc.), else dev shows
    duplicate behavior.
-6. **Car signals get default 0..1 plot ranges** — real ranges come in live;
-   `PlotCanvas` widens the domain when values exceed them.
+6. **Signals start with default 0..1 plot ranges** — the manifest only carries
+   name/source/unit, so `yMin/yMax` begin at 0..1; `PlotCanvas` zooms into the
+   visible data and widens the domain when live values exceed the defaults.
 7. **No manual SSE reconnect** — `EventSource` auto-reconnects and the server
    resumes via `Last-Event-ID`. Don't add reconnect logic.
 
@@ -58,4 +59,4 @@ There is **no test suite**. The "tests" are `npm run build` (type-check) and
 3. `npm run lint` — keep the Rules of Hooks happy.
 4. `npm run build` — type-check before finishing.
 5. `npm run electron:dev` — check the desktop shell occasionally.
-6. Test car-mode changes against a local Sunbeam on `localhost:8000`.
+6. Test against a local Sunbeam on `localhost:8000`.

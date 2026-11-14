@@ -103,11 +103,16 @@ function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
   state.signals = newSignals
   state.stages = newStages
 
-  Object.keys(state.history).forEach(k => delete state.history[k])
+  // Start the new event clean: nothing from the previous event's data, GPS
+  // trace, or plot selection carries over.
+  state.history = {}
+  state.latest = {}
   state.signals.forEach(m => {
     state.history[m.localName] = []
     state.latest[m.localName] = { value: null, prev: null }
   })
+  state.gpsHistory = []
+  state.activeFields = state.activeFields.filter(f => f in state.history)
   scheduleEmit()
 }
 

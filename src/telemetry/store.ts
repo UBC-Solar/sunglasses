@@ -65,7 +65,9 @@ function push(field: string, t: number, v: number) {
     t = h[h.length - 1].t + 1
   }
   h.push({ t, v })
-  const cut = Date.now() - MAX_MS
+  // Keep the last MAX_MS of data, measured from this (newest) sample rather
+  // than the clock — so data from a past event isn't dropped on arrival.
+  const cut = t - MAX_MS
   while (h.length && h[0].t < cut) h.shift()
 
   const lat_ = state.latest[field]
@@ -94,7 +96,7 @@ function pushGPS(t: number, lat: number, lon: number) {
     t = gps[gps.length - 1].t + 1
   }
   gps.push({ t, lat, lon })
-  const cut = Date.now() - MAX_MS
+  const cut = t - MAX_MS // newest sample, not the clock (see push)
   while (gps.length && gps[0].t < cut) gps.shift()
   scheduleEmit()
 }

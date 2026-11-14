@@ -6,38 +6,24 @@ export const API_BASE_URL =
     ? import.meta.env.VITE_API_BASE
     : ''
 
-// Field → concept-key bridge. The dashboard resolves signals by their stable
-// concept key (what the mapping tables reference), then looks up the live
-// Sunbeam field name at runtime. This table mirrors the car's actual signal
-// manifest (one entry per reported field). Labels, units, colors, and ranges
-// are intentionally *not* hardcoded — the UI shows the dynamic names/units the
-// car reports. Regenerate with `npm run fetch-signals` if the manifest drifts.
-export const FIELD_KEY: Record<string, string> = {
-  AcceleratorPosition: 'acceleratorPosition',
-  ArrayPower: 'arrayPower',
-  BrakePressed: 'brakePressed',
-  EnergyFromIntegratedPower: 'energyFromIntegratedPower',
-  EnergyVOLExtrapolated: 'energyVOLExtrapolated',
-  IntegratedPackPower: 'integratedPackPower',
-  LatitudeFiltered: 'latitudeFiltered',
-  LatitudeRaw: 'latitudeRaw',
-  LongitudeFiltered: 'longitudeFiltered',
-  LongitudeRaw: 'longitudeRaw',
-  MPPTInputCurrentA: 'mpptInputCurrentA',
-  MPPTInputCurrentB: 'mpptInputCurrentB',
-  MPPTInputVoltageA: 'mpptInputVoltageA',
-  MPPTInputVoltageB: 'mpptInputVoltageB',
-  MaximumModuleVoltage: 'maximumModuleVoltage',
-  MinimumModuleVoltage: 'minimumModuleVoltage',
-  MotorCurrent: 'motorCurrent',
-  MotorCurrentDirection: 'motorCurrentDirection',
-  MotorEfficiency: 'motorEfficiency',
-  MotorPower: 'motorPower',
-  PackCurrent: 'packCurrent',
-  PackPower: 'packPower',
-  PackVoltage: 'packVoltage',
-  VehicleSpeed: 'vehicleSpeed',
+// Signal names. Every signal has one local name used everywhere in the app
+// (store, tabs, plots, CSV). By default the local name is the Sunbeam name
+// unchanged (PascalCase, acronyms kept: PackVoltage, MPPTInputCurrentA).
+//
+// SIGNAL_ALIASES handles Sunbeam renames: local name → other Sunbeam names
+// that mean the same measurement. A Sunbeam signal with any of those names is
+// given the local name instead. Names can't reveal that two signals are the
+// same measurement, so entries are added by hand when a rename is spotted.
+// Use the name current Sunbeam pipelines report as the local name.
+export const SIGNAL_ALIASES: Record<string, string[]> = {
+  VehicleSpeed: ['VehicleVelocity'], // VehicleVelocity: older pipelines
 }
+
+// SIGNAL_ALIASES flipped once at load: Sunbeam alias → local name. This is
+// what api.ts checks each Sunbeam signal against (one lookup per signal).
+export const ALIAS_TO_LOCAL: Record<string, string> = Object.fromEntries(
+  Object.entries(SIGNAL_ALIASES).flatMap(([local, aliases]) => aliases.map(a => [a, local])),
+)
 
 export const MAX_MS = 3600 * 1000
 

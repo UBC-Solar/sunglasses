@@ -1,4 +1,4 @@
-import { API_BASE_URL, FIELD_KEY, PALETTE } from './constants'
+import { ALIAS_TO_LOCAL, API_BASE_URL, PALETTE } from './constants'
 import { getState, push, pushGPS, replaceSignals, setEvents, setSelectedEvent, setSourceStatus } from './store'
 import type { ApiEvent, ApiSignal, SignalDef, StageDef, StreamBatch, StreamGps } from './types'
 
@@ -11,11 +11,15 @@ function assignColors(signals: ApiSignal[]): Record<string, string> {
 
 function apiSignalToSignal(s: ApiSignal, colorMap: Record<string, string>): SignalDef {
   const src = s.source || ''
+  // Local name = the Sunbeam name, unless it's a known alias (SIGNAL_ALIASES).
+  const localName = ALIAS_TO_LOCAL[s.name] ?? s.name
+  const help = [src && `Source: ${src}`, localName !== s.name && `Sunbeam name: ${s.name}`]
+    .filter(Boolean).join(' · ')
   return {
-    key: FIELD_KEY[s.name] ?? s.name.replace(/^[A-Z]/, c => c.toLowerCase()),
-    field: s.name,
+    localName,
+    sunbeamName: s.name,
     stage: src.toLowerCase(),
-    label: s.name,
+    label: localName,
     unit: s.unit || '',
     color: colorMap[src] || PALETTE[0],
     decimals: 1,
@@ -25,8 +29,21 @@ function apiSignalToSignal(s: ApiSignal, colorMap: Record<string, string>): Sign
     // plots correctly despite the 0..1 default.
     yMin: 0,
     yMax: 1,
-    help: src ? `Source: ${src}` : '',
+    help,
   }
+}
+
+// One signal per local name. If a manifest reports both an alias and the local
+// name itself (e.g. VehicleVelocity and VehicleSpeed), the signal Sunbeam
+// already calls by the local name wins and the alias is not subscribed.
+function dedupeByLocalName(signals: SignalDef[]): SignalDef[] {
+  const isAlias = (s: SignalDef) => s.sunbeamName !== s.localName
+  const byName = new Map<string, SignalDef>()
+  for (const s of signals) {
+    const existing = byName.get(s.localName)
+    if (!existing || (isAlias(existing) && !isAlias(s))) byName.set(s.localName, s)
+  }
+  return [...byName.values()]
 }
 
 async function fetchEvents(): Promise<ApiEvent[]> {
@@ -68,7 +85,7 @@ async function onEventSelected(eventName: string) {
   if (!apiSignals.length) return
 
   const colorMap = assignColors(apiSignals)
-  const newSignals = apiSignals.map(s => apiSignalToSignal(s, colorMap))
+  const newSignals = dedupeByLocalName(apiSignals.map(s => apiSignalToSignal(s, colorMap)))
   const newStages: StageDef[] = Object.keys(colorMap).map(src => ({
     id: src.toLowerCase(),
     label: src,
@@ -121,7 +138,23 @@ function extractGps(batch: StreamBatch): Array<{ t: number; lat: number; lon: nu
   return out
 }
 
-function pushStreamBatch(batch: StreamBatch) {
+// Sunbeam name → local name for the current subscription. Stream batches
+// arrive keyed by Sunbeam names; this is the one place they are translated.
+let toLocal = new Map<string, string>()
+
+// Rekey a batch by local name. Legacy lat/lon keys pass through for GPS;
+// anything else not subscribed (e.g. a deduped alias) is dropped.
+function toLocalBatch(batch: StreamBatch): StreamBatch {
+  const out: StreamBatch = {}
+  for (const name of Object.keys(batch)) {
+    const local = toLocal.get(name) ?? (GPS_KEYS.includes(name) ? name : null)
+    if (local) out[local] = batch[name]
+  }
+  return out
+}
+
+function pushStreamBatch(raw: StreamBatch) {
+  const batch = toLocalBatch(raw)
   extractGps(batch).forEach(g => pushGPS(g.t, g.lat, g.lon))
   for (const field of Object.keys(batch)) {
     if (GPS_KEYS.includes(field)) continue
@@ -137,13 +170,13 @@ function disconnectStream() {
 function connectStream() {
   disconnectStream()
   const { signals, selectedEvent } = getState()
-  const names = signals.map(m => m.field)
+  // Subscribe by Sunbeam name — every adopted signal, which includes LapIndex
+  // when the event provides it (lap-based tabs rely on it).
+  toLocal = new Map(signals.map(m => [m.sunbeamName, m.localName]))
+  const names = [...toLocal.keys()]
   if (!names.length) return                             // signals= is required (422 if empty)
-  // Every manifest field is subscribed, which includes LapIndex when the event
-  // provides it — that's what lap-based tabs rely on for real data now that
-  // LapIndexSpreadsheet is gone.
 
-  const url = `${API_BASE_URL}/events/${encodeURIComponent(selectedEvent ?? '')}/data/stream?signals=${names.join(',')}`
+  const url = `${API_BASE_URL}/events/${encodeURIComponent(selectedEvent ?? '')}/data/stream?signals=${names.map(encodeURIComponent).join(',')}`
   const source = new EventSource(url)
   telemetrySource = source
 

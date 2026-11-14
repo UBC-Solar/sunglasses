@@ -1,6 +1,11 @@
 export interface SignalDef {
-  key: string
-  field: string
+  // Local name — the one name used everywhere in the app (history/latest/
+  // activeFields keys, tab lookups, CSV headers). Equals the Sunbeam name
+  // unless SIGNAL_ALIASES lists that Sunbeam name as an alias.
+  localName: string
+  // The name Sunbeam itself uses. Only api.ts reads it: to subscribe to the
+  // stream and to translate incoming batches to local names.
+  sunbeamName: string
   stage: string
   label: string
   unit: string
@@ -9,7 +14,6 @@ export interface SignalDef {
   yMin: number
   yMax: number
   help: string
-  transform?: (raw: number) => number
 }
 
 export interface StageDef {

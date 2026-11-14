@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getState, useTelemetry } from '../telemetry'
+import { LAP_SIGNAL } from '../telemetry/signalMapping'
 import type { Point } from '../telemetry/types'
 import type { CircleMarker, Map as LeafletMap, Marker } from 'leaflet'
 
@@ -22,10 +23,9 @@ function nearestMetric(hist: Point[] | undefined, t: number): number | null {
   return hist[lo] ? hist[lo].v : null
 }
 
-// LapIndex is the only lap source now (LapIndexSpreadsheet is gone from the
-// manifest). Round to the nearest whole lap number, like the old lap tables.
+// Round to the nearest whole lap number, like the old lap tables.
 function lapToTimeRange(lapNum: number): { tStart: number; tEnd: number } | null {
-  const lapHist = getState().history['LapIndex']
+  const lapHist = getState().history[LAP_SIGNAL]
   if (!lapHist || !lapHist.length) return null
   const pts = lapHist.filter(p => Math.round(p.v) === lapNum)
   if (!pts.length) return null
@@ -44,14 +44,11 @@ const DEFAULT_ZOOM = 11
 function MapTab() {
   const { signals, gpsHistory } = useTelemetry()
 
-  // Color-by defaults to VehicleVelocity (VehicleSpeed on car manifests);
-  // falls back to the first manifest signal.
+  // Color-by defaults to VehicleSpeed (older pipelines' VehicleVelocity is
+  // aliased to it at ingress); falls back to the first manifest signal.
   const [colorBy, setColorByState] = useState(() => {
-    const def = (
-      ['VehicleVelocity', 'VehicleSpeed'].find(f => getState().signals.some(s => s.field === f))
-      ?? getState().signals[0]?.field ?? ''
-    )
-    return def
+    const { signals } = getState()
+    return signals.some(s => s.localName === 'VehicleSpeed') ? 'VehicleSpeed' : signals[0]?.localName ?? ''
   })
   const colorByRef = useRef(colorBy)
 
@@ -93,7 +90,7 @@ function MapTab() {
   // empty), leaving colorBy = ''; clause 1 then resolves to the first signal
   // so the trace is never colored by a missing field.
   const resolveColorField = useCallback((): string => {
-    const fields = getState().signals.map(s => s.field)
+    const fields = getState().signals.map(s => s.localName)
     if (fields.includes(colorByRef.current)) return colorByRef.current
     return fields[0] ?? ''
   }, [])
@@ -128,7 +125,7 @@ function MapTab() {
     if (pts.length < 2) return
 
     const field = resolveColorField()
-    const mDef = getState().signals.find(x => x.field === field)
+    const mDef = getState().signals.find(x => x.localName === field)
     const mHist = getState().history[field]
     const allVals: number[] = []
     pts.forEach(p => { const v = nearestMetric(mHist, p.t); if (v !== null) allVals.push(v) })
@@ -217,10 +214,10 @@ function MapTab() {
   // If the map opened before a manifest was loaded, colorBy is '' (or stale);
   // derive the effective field at render so the dropdown and trace agree. Once
   // the user picks a signal via the dropdown, colorBy is explicit and wins.
-  const colorFields = signals.map(s => s.field)
+  const colorFields = signals.map(s => s.localName)
   const effectiveColorBy = colorFields.includes(colorBy)
     ? colorBy
-    : (['VehicleVelocity', 'VehicleSpeed'].find(f => colorFields.includes(f)) ?? colorFields[0] ?? '')
+    : colorFields.includes('VehicleSpeed') ? 'VehicleSpeed' : colorFields[0] ?? ''
 
   const setColorBy = useCallback((field: string) => {
     colorByRef.current = field
@@ -296,7 +293,7 @@ function MapTab() {
             <span className="color-by-label">Color by</span>
             <select value={effectiveColorBy} onChange={e => setColorBy(e.target.value)}>
               {signals.map(s => (
-                <option key={s.field} value={s.field}>{s.label}</option>
+                <option key={s.localName} value={s.localName}>{s.label}</option>
               ))}
             </select>
           </div>

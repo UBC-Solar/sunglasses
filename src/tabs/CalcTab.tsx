@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { getState } from '../telemetry'
-import { CALC_MAPPING, resolveFields } from '../telemetry/signalMapping'
+import { CALC_SIGNALS, LAP_SIGNAL, findSignals } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
 import type { OpenInData } from './index'
 import DateTimePicker from '../components/DateTimePicker'
@@ -12,8 +12,8 @@ import { fmt } from '../components/charts/theme'
 // The Calculations tab reports the raw values of the signals it is configured
 // to show over a chosen time or lap range. No derived/calculated quantities
 // are computed here — every displayed number is the direct value (start, end,
-// min, max, mean) of a single signal over the range. Signal keys resolve
-// through CALC_MAPPING against the live manifest at Analyse time, so car
+// min, max, mean) of a single signal over the range. CALC_SIGNALS names are
+// looked up in the live manifest at Analyse time, so car
 // events that omit a field render '—' for that signal instead of crashing.
 // Nothing is shown until Analyse is clicked again.
 
@@ -132,15 +132,15 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
     const { signals, history } = getState()
     const map = new Map<string, Point[]>()
     signals.forEach(s => {
-      const h = history[s.field]
+      const h = history[s.localName]
       if (!h) return
-      map.set(s.field, h.filter(p => p.t >= results.from && p.t <= results.to))
+      map.set(s.localName, h.filter(p => p.t >= results.from && p.t <= results.to))
     })
     return map
   }, [results])
 
   const metricFor = (field: string): SignalDef | null =>
-    signals.find(s => s.field === field) ?? null
+    signals.find(s => s.localName === field) ?? null
 
   if (!results.reports.length) {
     return <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>{results.rangeLabel} — no signals resolved</div>
@@ -201,10 +201,10 @@ function ResultsView({ results, openSections, onToggleSection, openStages, onTog
                   <div className="mini-charts-grid" id={`chartgrid-${stage.id}`}>
                     {stageSignals.map(sig => (
                       <MiniChart
-                        key={sig.field}
+                        key={sig.localName}
                         m={sig}
-                        pts={fieldPts.get(sig.field) ?? []}
-                        onOpen={() => onOpenInData?.(sig.field, results.from, results.to)}
+                        pts={fieldPts.get(sig.localName) ?? []}
+                        onOpen={() => onOpenInData?.(sig.localName, results.from, results.to)}
                       />
                     ))}
                   </div>
@@ -279,7 +279,7 @@ function CalcTab({ onOpenInData, active }: {
   // Resolve the time range first, then report each signal's own values over it.
   const runCalculations = () => {
     const state = getState()
-    const resolved = resolveFields(state.signals, CALC_MAPPING)
+    const found = findSignals(state.signals, CALC_SIGNALS)
     let f: number, t: number
     let lapRangeUsed: { min: number; max: number } | null = null
 
@@ -288,8 +288,7 @@ function CalcTab({ onOpenInData, active }: {
       const lapB = lapSingle ? lapA : (parseInt(lapTo, 10) || lapA)
       const lapMin = Math.min(lapA, lapB), lapMax = Math.max(lapA, lapB)
 
-      const lapField = resolved['lapIndex']
-      const lapHist = lapField ? state.history[lapField] : undefined
+      const lapHist = state.history[LAP_SIGNAL]
       if (!lapHist || !lapHist.length) {
         flashStatus('No lap data')
         return
@@ -319,14 +318,12 @@ function CalcTab({ onOpenInData, active }: {
       t = to
     }
 
-    // Report the direct values of every resolved signal over the range.
+    // Report the direct values of every listed signal the event reports.
     const reports: SignalReport[] = []
-    for (const key of CALC_MAPPING) {
-      const field = resolved[key]
-      if (!field) continue
+    for (const field of CALC_SIGNALS) {
+      if (!found[field]) continue
       const pts = state.history[field].filter(p => p.t >= f && p.t <= t)
-      const s = summarize(pts)
-      reports.push({ field, ...s })
+      reports.push({ field, ...summarize(pts) })
     }
 
     let rangeLabel: string

@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react'
 import { useTelemetry } from '../telemetry'
-import { POWER_MAPPING, resolveFields, usePowerMapping } from '../telemetry/signalMapping'
+import { POWER_SIGNALS, findSignals, useSignalValues } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
 import type { OpenInData } from './index'
 import { EChart } from '../components/EChart'
@@ -54,24 +54,23 @@ function PowerTab({ onOpenInData }: {
   onOpenInData?: OpenInData
 }) {
   const { signals, history, nowMs } = useTelemetry()
-  const values = usePowerMapping()
-  const resolved = useMemo(() => resolveFields(signals, POWER_MAPPING), [signals])
+  const values = useSignalValues(POWER_SIGNALS)
+  const found = useMemo(() => findSignals(signals, POWER_SIGNALS), [signals])
 
   return (
     <div id="powerTab">
       <div className="power-grid">
-        {POWER_MAPPING.map(key => {
-          const field = resolved[key]
-          const m = field ? signals.find(s => s.field === field) : undefined
+        {POWER_SIGNALS.map(name => {
+          const m = found[name] ?? undefined
           return (
             <PowerRow
-              key={key}
+              key={name}
               m={m}
-              hist={m ? history[m.field] : undefined}
-              value={values[key]}
+              hist={m ? history[m.localName] : undefined}
+              value={values[name]}
               nowMs={nowMs}
               onOpen={m && onOpenInData
-                ? () => onOpenInData(m.field, nowMs - WINDOW_MS, nowMs)
+                ? () => onOpenInData(m.localName, nowMs - WINDOW_MS, nowMs)
                 : undefined}
             />
           )

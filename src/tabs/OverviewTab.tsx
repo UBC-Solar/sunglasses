@@ -1,12 +1,11 @@
 import { useTelemetry } from '../telemetry'
-import { OVERVIEW_MAPPING, resolveFields, useOverviewMapping } from '../telemetry/signalMapping'
-import type { OverviewKey } from '../telemetry/signalMapping'
-import type { SignalDef } from '../telemetry/types'
+import { OVERVIEW_SIGNALS, findSignals, useSignalValues } from '../telemetry/signalMapping'
+import type { OverviewSignal } from '../telemetry/signalMapping'
 import { fmt } from '../components/charts/theme'
 
-// NOTE: Overview renders by mapping key (vehicleSpeed, packVoltage, …) resolved
-// by signalMapping.ts against the current signal manifest. If an event's
-// manifest omits a key, its card shows '—' (plus one console warning).
+// NOTE: Overview reads signals by local name (VehicleSpeed, PackVoltage, …;
+// see OVERVIEW_SIGNALS). If an event's manifest omits one, its card shows '—'
+// (plus one console warning).
 function powerFmt(v: number | null): string {
   if (v === null || isNaN(v)) return '—'
   return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toString()
@@ -29,59 +28,49 @@ function motorColor(c: number | null): string {
   return 'var(--muted)'
 }
 
-function unitFor(key: OverviewKey, resolved: Record<string, string | null>, signals: SignalDef[]): string {
-  const field = resolved[key]
-  return field ? (signals.find(s => s.field === field)?.unit ?? '') : ''
-}
-
-function labelFor(key: OverviewKey, resolved: Record<string, string | null>, signals: SignalDef[]): string {
-  const field = resolved[key]
-  return field ? (signals.find(s => s.field === field)?.label ?? '') : ''
-}
-
 // "IntegratedPackPower" → "Integrated Pack Power" for card headers.
 function prettify(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
 }
 
 function OverviewTab() {
-  const values = useOverviewMapping()
+  const values = useSignalValues(OVERVIEW_SIGNALS)
   const { signals } = useTelemetry()
-  const val = (key: OverviewKey): number | null => values[key]
-  const resolved = resolveFields(signals, OVERVIEW_MAPPING)
+  const val = (name: OverviewSignal): number | null => values[name]
+  const sig = findSignals(signals, OVERVIEW_SIGNALS)
 
   // Speed
-  const spd = val('vehicleSpeed')
+  const spd = val('VehicleSpeed')
 
   // Battery
-  const packVoltage = val('packVoltage')
-  const packCurrent = val('packCurrent')
+  const packVoltage = val('PackVoltage')
+  const packCurrent = val('PackCurrent')
 
   // Power
-  const pp = val('packPower')
-  const mp = val('motorPower')
+  const pp = val('PackPower')
+  const mp = val('MotorPower')
   const powerColor = (v: number | null) => v === null ? 'var(--text)' : v > 500 ? '#c94f3e' : v < -200 ? '#3d9e6b' : 'var(--muted)'
 
   // Drive state pills
-  const brake = val('brakePressed')
+  const brake = val('BrakePressed')
   const regen = mp !== null && mp < -100
 
   // Solar / Array
-  const arrayPower = val('arrayPower')
-  const arrayAv = val('mpptInputVoltageA')
-  const arrayAh = val('mpptInputCurrentA')
-  const arrayBv = val('mpptInputVoltageB')
-  const arrayBh = val('mpptInputCurrentB')
+  const arrayPower = val('ArrayPower')
+  const arrayAv = val('MPPTInputVoltageA')
+  const arrayAh = val('MPPTInputCurrentA')
+  const arrayBv = val('MPPTInputVoltageB')
+  const arrayBh = val('MPPTInputCurrentB')
 
   // Cells
-  const maxCell = val('maximumModuleVoltage')
-  const minCell = val('minimumModuleVoltage')
+  const maxCell = val('MaximumModuleVoltage')
+  const minCell = val('MinimumModuleVoltage')
   const cellSpread = maxCell !== null && minCell !== null && !isNaN(maxCell) && !isNaN(minCell) ? maxCell - minCell : null
 
   // Drive / Motor
-  const motorCur = val('motorCurrent')
-  const motorEff = val('motorEfficiency')
-  const throttle = val('acceleratorPosition')
+  const motorCur = val('MotorCurrent')
+  const motorEff = val('MotorEfficiency')
+  const throttle = val('AcceleratorPosition')
   // Accelerator position is a 0..1 fraction on car manifests; guard against a
   // 0..100 convention so the bar and readout stay sane either way.
   const throttlePct = throttle === null ? '—'
@@ -92,10 +81,10 @@ function OverviewTab() {
     : `${Math.min(100, throttle)}%`
 
   // Energy — the pipeline's accumulated pack-power integral (Wh → kWh).
-  const energyInt = val('integratedPackPower')
+  const energyInt = val('IntegratedPackPower')
 
   // Lap
-  const lap = val('lapIndex')
+  const lap = val('LapIndex')
 
   // overview tab html
   return (
@@ -120,12 +109,12 @@ function OverviewTab() {
               <div className="ov-stat">
                 <div className="ov-stat-label">Voltage</div>
                 <div className="ov-stat-val" style={{ color: '#60a5fa' }}>{fmt(packVoltage, 1)}</div>
-                <div className="ov-stat-unit">{unitFor('packVoltage', resolved, signals) || 'V'}</div>
+                <div className="ov-stat-unit">{sig.PackVoltage?.unit || 'V'}</div>
               </div>
               <div className="ov-stat">
                 <div className="ov-stat-label">Current</div>
                 <div className="ov-stat-val" style={{ color: '#60a5fa' }}>{fmt(packCurrent, 1)}</div>
-                <div className="ov-stat-unit">{unitFor('packCurrent', resolved, signals) || 'A'}</div>
+                <div className="ov-stat-unit">{sig.PackCurrent?.unit || 'A'}</div>
               </div>
             </div>
           </div>
@@ -201,12 +190,12 @@ function OverviewTab() {
               <div className="ov-stat">
                 <div className="ov-stat-label">Motor</div>
                 <div className="ov-stat-val" style={{ color: motorColor(motorCur) }}>{fmt(motorCur, 1)}</div>
-                <div className="ov-stat-unit">{unitFor('motorCurrent', resolved, signals) || 'A'}</div>
+                <div className="ov-stat-unit">{sig.MotorCurrent?.unit || 'A'}</div>
               </div>
               <div className="ov-stat">
                 <div className="ov-stat-label">Efficiency</div>
                 <div className="ov-stat-val" style={{ color: '#c9a84c' }}>{fmt(motorEff, 1)}</div>
-                <div className="ov-stat-unit">{unitFor('motorEfficiency', resolved, signals) || '%'}</div>
+                <div className="ov-stat-unit">{sig.MotorEfficiency?.unit || '%'}</div>
               </div>
             </div>
             <div style={{ marginTop: 2 }}>
@@ -220,7 +209,7 @@ function OverviewTab() {
 
           {/* 7: Energy */}
           <div className="ov-card">
-            <div className="ov-card-label">{prettify(labelFor('integratedPackPower', resolved, signals)) || 'Energy'}</div>
+            <div className="ov-card-label">{prettify(sig.IntegratedPackPower?.label ?? '') || 'Energy'}</div>
             <div className="ov-big">
               <span className="ov-big-val" style={{ color: '#c9a84c' }}>{energyInt !== null && !isNaN(energyInt) ? (energyInt / 1000).toFixed(1) : '—'}</span>
               <span className="ov-big-unit">kWh</span>

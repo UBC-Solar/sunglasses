@@ -54,7 +54,7 @@ function Sidebar({ show, open, onToggle, search }: {
               const stageSignals = signals.filter(s => s.stage === stage.id)
               if (!stageSignals.length) return null
               const isOpen = query
-                ? stageSignals.some(s => matches(s.label, s.field, s.unit))
+                ? stageSignals.some(s => matches(s.label, s.localName, s.unit))
                 : !collapsed.has(stage.id)
               return (
                 <div key={stage.id} className={`stage-group${isOpen ? ' open' : ''}`}>
@@ -67,13 +67,13 @@ function Sidebar({ show, open, onToggle, search }: {
                   <div className="stage-signals">
                     {stageSignals.map(sig => (
                       <div
-                        key={sig.field}
-                        className={`signal-row${activeFields.includes(sig.field) ? ' active' : ''}${query && !matches(sig.label, sig.field, sig.unit) ? ' hidden-search' : ''}`}
+                        key={sig.localName}
+                        className={`signal-row${activeFields.includes(sig.localName) ? ' active' : ''}${query && !matches(sig.label, sig.localName, sig.unit) ? ' hidden-search' : ''}`}
                         style={{ '--stage-color': stage.color } as CSSProperties}
-                        onClick={e => onSignalClick(sig.field, e.ctrlKey || e.metaKey)}
+                        onClick={e => onSignalClick(sig.localName, e.ctrlKey || e.metaKey)}
                       >
                         <div className="sig-name" title={sig.help}>{sig.label}</div>
-                        <div className="sig-value">{valueOf(sig.field, sig.decimals)}</div>
+                        <div className="sig-value">{valueOf(sig.localName, sig.decimals)}</div>
                         <div className="sig-unit">{sig.unit}</div>
                       </div>
                     ))}

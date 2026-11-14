@@ -89,13 +89,13 @@ function PlotCanvas({ view, onWindow, onReset }: {
     const v = view
     const fields = Array.from(v.activeFields)
     const metrics = fields
-      .map(f => signals.find(x => x.field === f))
+      .map(f => signals.find(x => x.localName === f))
       .filter((m): m is SignalDef => Boolean(m))
     if (!metrics.length) return null
 
     const { f, t } = win
     const seriesData: SeriesData[] = metrics.map(m => {
-      const pts = sliceWindow(history[m.field], f, t)
+      const pts = sliceWindow(history[m.localName], f, t)
       let yMin = m.yMin, yMax = m.yMax
       if (pts.length > 1) {
         const vs = pts.map(d => d.v)
@@ -120,7 +120,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
     seriesData.forEach(s => meta.set(s.m.label, { unit: s.m.unit, decimals: s.m.decimals, color: s.m.color }))
 
     const series: unknown[] = seriesData.map((s, i) => ({
-      id: s.m.field,
+      id: s.m.localName,
       name: s.m.label,
       type: 'line',
       xAxisIndex: 0,
@@ -153,7 +153,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
         const lp = s.pts[s.pts.length - 1]
         if (!lp) return
         series.push({
-          id: s.m.field + ':live',
+          id: s.m.localName + ':live',
           name: s.m.label,
           type: 'scatter',
           xAxisIndex: 0,
@@ -201,7 +201,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
         splitLine: { show: false },
       },
       yAxis: seriesData.map((s, i) => ({
-        id: 'y' + s.m.field,
+        id: 'y' + s.m.localName,
         type: 'value',
         position: 'left',
         offset: i * CHART.axisW,

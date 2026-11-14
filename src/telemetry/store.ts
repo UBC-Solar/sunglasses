@@ -57,10 +57,7 @@ function getState(): TelemetryState {
 }
 
 // ─── DATA PIPELINE ───────────────────────────────────────────────────────────
-function push(field: string, t: number, raw: number) {
-  const m = state.signals.find(x => x.field === field)
-  if (!m) return
-  const v = m.transform ? m.transform(raw) : raw
+function push(field: string, t: number, v: number) {
   const h = state.history[field]
   if (!h) return
   if (h.length && t <= h[h.length - 1].t) {
@@ -108,8 +105,8 @@ function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
 
   Object.keys(state.history).forEach(k => delete state.history[k])
   state.signals.forEach(m => {
-    state.history[m.field] = []
-    state.latest[m.field] = { value: null, prev: null }
+    state.history[m.localName] = []
+    state.latest[m.localName] = { value: null, prev: null }
   })
   scheduleEmit()
 }

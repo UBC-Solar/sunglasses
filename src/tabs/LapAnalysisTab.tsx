@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTelemetry } from '../telemetry'
-import { CALC_MAPPING, resolveFields } from '../telemetry/signalMapping'
+import { LAP_SIGNAL } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
 import { EChart } from '../components/EChart'
 import type { EChartsCoreOption } from '../components/EChart'
@@ -30,8 +30,7 @@ interface LapPoint {
 // sample with timestamp <= t (histories are time-sorted). Aligning by time —
 // rather than by array index — keeps grouping correct when signals stream at
 // different sample rates, as real Sunbeam data does.
-// lapIndexField comes from the resolved lapIndex concept, so car events that
-// rename LapIndex still group correctly.
+// lapIndexField is LAP_SIGNAL when the event reports it, else null.
 function getLapData(
   signals: SignalDef[],
   history: Record<string, Point[]>,
@@ -42,7 +41,7 @@ function getLapData(
 
   const lapMap: Record<number, Record<string, { values: number[]; times: number[] }>> = {}
   signals.forEach(sig => {
-    const h = history[sig.field]
+    const h = history[sig.localName]
     if (!h || !h.length) return
     // Walking pointer over the lap history; both arrays are time-sorted.
     let li = 0
@@ -53,9 +52,9 @@ function getLapData(
       const lap = Math.round(lapIdxHistory[li].v)
       if (lap < 1) continue
       if (!lapMap[lap]) lapMap[lap] = {}
-      if (!lapMap[lap][sig.field]) lapMap[lap][sig.field] = { values: [], times: [] }
-      lapMap[lap][sig.field].values.push(h[i].v)
-      lapMap[lap][sig.field].times.push(h[i].t)
+      if (!lapMap[lap][sig.localName]) lapMap[lap][sig.localName] = { values: [], times: [] }
+      lapMap[lap][sig.localName].values.push(h[i].v)
+      lapMap[lap][sig.localName].times.push(h[i].t)
     }
   })
   return lapMap
@@ -228,11 +227,10 @@ function LapAnalysisTab() {
   const [lapFrom, setLapFrom] = useState('1')
   const [lapTo, setLapTo] = useState('999')
 
-  const calcFields = useMemo(() => resolveFields(signals, CALC_MAPPING), [signals])
-  const lapIndexField = calcFields['lapIndex'] ?? null
+  const lapIndexField = signals.some(s => s.localName === LAP_SIGNAL) ? LAP_SIGNAL : null
 
   const sig = useMemo(
-    () => signals.find(s => s.field === field) ?? null,
+    () => signals.find(s => s.localName === field) ?? null,
     [signals, field],
   )
 
@@ -306,7 +304,7 @@ function LapAnalysisTab() {
               return (
                 <optgroup key={stage.id} label={stage.label}>
                   {stageSignals.map(sig2 => (
-                    <option key={sig2.field} value={sig2.field}>{sig2.label}{sig2.unit ? ` (${sig2.unit})` : ''}</option>
+                    <option key={sig2.localName} value={sig2.localName}>{sig2.label}{sig2.unit ? ` (${sig2.unit})` : ''}</option>
                   ))}
                 </optgroup>
               )

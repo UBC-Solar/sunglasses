@@ -50,7 +50,7 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
   }
 
   const activeMetrics = activeFields
-    .map(f => signals.find(s => s.field === f))
+    .map(f => signals.find(s => s.localName === f))
     .filter((m): m is SignalDef => Boolean(m))
 
   // New object identity only when the view actually changes — PlotCanvas uses
@@ -170,11 +170,11 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
             <div id="chartLegend" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
               {activeMetrics.map(m => (
                 <div
-                  key={m.field}
+                  key={m.localName}
                   className="plot-legend-chip"
                   style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', padding: '3px 8px 3px 6px', borderRadius: 4, border: `1px solid ${m.color}40`, background: `${m.color}10` }}
                   title={`Click to remove ${m.label}`}
-                  onClick={() => toggleLegend(m.field)}
+                  onClick={() => toggleLegend(m.localName)}
                 >
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: m.color, flexShrink: 0 }}></span>
                   <span style={{ fontSize: 12, fontWeight: 600, color: m.color, whiteSpace: 'nowrap' }}>{m.label}</span>
@@ -232,7 +232,7 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
 
           <div className="signal-desc-bar" style={{ display: 'flex' }}>
             {activeMetrics.map(m => (
-              <div key={m.field} className="signal-desc-item">
+              <div key={m.localName} className="signal-desc-item">
                 <span className="signal-desc-dot" style={{ background: m.color }}></span>
                 <span className="signal-desc-name" style={{ color: m.color }}>{m.label}</span>
                 <span className="signal-desc-sep">—</span>

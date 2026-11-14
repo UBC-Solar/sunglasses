@@ -159,8 +159,7 @@ header {
 .ov-tab::-webkit-scrollbar-thumb { background:var(--border3); }
 
 /* ── POWER TAB ── */
-#powerTab { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; background:var(--navy); display:none; }
-#powerTab.active { display:flex; }
+#powerTab { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; background:var(--navy); display:flex; flex-direction:column; }
 
 .power-grid {
   display:flex; flex-direction:column; gap:10px;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getState, useTelemetry } from '../telemetry'
 import { LAP_SIGNAL } from '../telemetry/signalMapping'
-import type { Point } from '../telemetry/types'
+import type { Point, SignalDef } from '../telemetry/types'
 import type { CircleMarker, Map as LeafletMap, Marker } from 'leaflet'
 
 // Port of js/app.js (map tab toolbar) + js/map.js (trace drawing, color scale,
@@ -41,15 +41,18 @@ const CAR_ICON_HTML =
 const DEFAULT_VIEW: [number, number] = [49.26, -123.246]
 const DEFAULT_ZOOM = 11
 
+// Color-by signal when nothing valid is picked (no pick yet, or the picked
+// signal isn't in this event): VehicleSpeed, else the first signal. Used by
+// both the trace and the dropdown so they always agree.
+function defaultColorField(signals: SignalDef[]): string {
+  return signals.some(s => s.localName === 'VehicleSpeed') ? 'VehicleSpeed' : signals[0]?.localName ?? ''
+}
+
 function MapTab() {
   const { signals, gpsHistory } = useTelemetry()
 
-  // Color-by defaults to VehicleSpeed (older pipelines' VehicleVelocity is
-  // aliased to it at ingress); falls back to the first manifest signal.
-  const [colorBy, setColorByState] = useState(() => {
-    const { signals } = getState()
-    return signals.some(s => s.localName === 'VehicleSpeed') ? 'VehicleSpeed' : signals[0]?.localName ?? ''
-  })
+  // The user's color-by pick; '' until they choose one (defaultColorField applies).
+  const [colorBy, setColorByState] = useState('')
   const colorByRef = useRef(colorBy)
 
   const [lapSingle, setLapSingle] = useState(false)
@@ -85,14 +88,12 @@ function MapTab() {
     setIsPlaying(false)
   }, [])
 
-  // The selected color field must exist in the current manifest. The useState
-  // initializer above may have run before any event was selected (signals
-  // empty), leaving colorBy = ''; clause 1 then resolves to the first signal
-  // so the trace is never colored by a missing field.
+  // Signal the trace is colored by: the user's pick if this event has it,
+  // otherwise the default.
   const resolveColorField = useCallback((): string => {
-    const fields = getState().signals.map(s => s.localName)
-    if (fields.includes(colorByRef.current)) return colorByRef.current
-    return fields[0] ?? ''
+    const { signals } = getState()
+    if (signals.some(s => s.localName === colorByRef.current)) return colorByRef.current
+    return defaultColorField(signals)
   }, [])
 
   const drawTrace = useCallback(() => {
@@ -211,13 +212,8 @@ function MapTab() {
     drawTrace()
   }, [gpsHistory.length, drawTrace])
 
-  // If the map opened before a manifest was loaded, colorBy is '' (or stale);
-  // derive the effective field at render so the dropdown and trace agree. Once
-  // the user picks a signal via the dropdown, colorBy is explicit and wins.
-  const colorFields = signals.map(s => s.localName)
-  const effectiveColorBy = colorFields.includes(colorBy)
-    ? colorBy
-    : colorFields.includes('VehicleSpeed') ? 'VehicleSpeed' : colorFields[0] ?? ''
+  // What the dropdown shows — same rule as resolveColorField.
+  const effectiveColorBy = signals.some(s => s.localName === colorBy) ? colorBy : defaultColorField(signals)
 
   const setColorBy = useCallback((field: string) => {
     colorByRef.current = field

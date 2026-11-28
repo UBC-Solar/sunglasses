@@ -13,21 +13,22 @@ import { fmt } from '../components/charts/theme'
 // Window shown on both power graphs and sent along on a data-tab jump
 const WINDOW_MS = 60_000
 
-function PowerRow({ m, hist, value, nowMs, onOpen }: {
+function PowerRow({ m, hist, value, latestMs, onOpen }: {
   m?: SignalDef
   hist?: Point[]
   value: number | null
-  nowMs: number
+  latestMs: number | null
   onOpen?: () => void
 }) {
   const { option, showEmpty } = useMemo(() => {
-    if (!m) return { option: null, showEmpty: true }
-    const pts = hist ? hist.filter(p => p.t >= nowMs - WINDOW_MS && p.t <= nowMs) : []
+    // The last minute of data, ending at the newest sample; nothing until one arrives.
+    if (!m || latestMs === null) return { option: null, showEmpty: true }
+    const pts = hist ? hist.filter(p => p.t >= latestMs - WINDOW_MS && p.t <= latestMs) : []
     return {
-      option: miniLineOption(pts, m.color, m.decimals, nowMs - WINDOW_MS, nowMs),
+      option: miniLineOption(pts, m.color, m.decimals, latestMs - WINDOW_MS, latestMs),
       showEmpty: pts.length < 2,
     }
-  }, [m, hist, nowMs])
+  }, [m, hist, latestMs])
 
   return (
     <div className="power-row">
@@ -53,7 +54,7 @@ function PowerRow({ m, hist, value, nowMs, onOpen }: {
 function PowerTab({ onOpenInData }: {
   onOpenInData?: OpenInData
 }) {
-  const { signals, history, nowMs } = useTelemetry()
+  const { signals, history, latestMs } = useTelemetry()
   const values = useSignalValues(POWER_SIGNALS)
   const found = useMemo(() => findSignals(signals, POWER_SIGNALS), [signals])
 
@@ -68,9 +69,9 @@ function PowerTab({ onOpenInData }: {
               m={m}
               hist={m ? history[m.localName] : undefined}
               value={values[name]}
-              nowMs={nowMs}
-              onOpen={m && onOpenInData
-                ? () => onOpenInData(m.localName, nowMs - WINDOW_MS, nowMs)
+              latestMs={latestMs}
+              onOpen={m && onOpenInData && latestMs !== null
+                ? () => onOpenInData(m.localName, latestMs - WINDOW_MS, latestMs)
                 : undefined}
             />
           )

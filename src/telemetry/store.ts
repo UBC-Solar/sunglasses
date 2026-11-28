@@ -13,7 +13,7 @@ const state: TelemetryState = {
   sourceStatus: 'standby',
   selectedEvent: null,
   dataVersion: 0,
-  nowMs: Date.now(),
+  latestMs: null,
 }
 
 // ─── SUBSCRIPTION ────────────────────────────────────────────────────────────
@@ -24,15 +24,10 @@ let snapshot: TelemetryState = { ...state }
 const listeners = new Set<() => void>()
 let emitScheduled = false
 
-function bumpVersion() {
-  state.dataVersion++
-  state.nowMs = Date.now()
-}
-
 function scheduleEmit() {
   if (emitScheduled) return
   emitScheduled = true
-  bumpVersion()
+  state.dataVersion++
   queueMicrotask(() => {
     emitScheduled = false
     snapshot = { ...state }
@@ -60,9 +55,11 @@ function getState(): TelemetryState {
 function push(field: string, t: number, v: number) {
   const h = state.history[field]
   if (!h) return
+  // Sunbeam sends each signal's samples in strictly increasing time order. If
+  // one isn't, store it as received (so the data isn't altered) and report it:
+  // the plots' binary searches assume sorted history and may misdraw around it.
   if (h.length && t <= h[h.length - 1].t) {
-    console.warn(`[push] non-increasing timestamp for "${field}": ${t} <= ${h[h.length - 1].t}, correcting to ${h[h.length - 1].t + 1}`)
-    t = h[h.length - 1].t + 1
+    console.error(`[push] out-of-order timestamp for "${field}": ${t} <= previous ${h[h.length - 1].t}. Stored as received.`)
   }
   h.push({ t, v })
   // Keep the last MAX_MS of data, measured from this (newest) sample rather
@@ -92,8 +89,7 @@ function pushGPS(t: number, lat: number, lon: number) {
     gps.length = 0
   }
   if (gps.length && t <= gps[gps.length - 1].t) {
-    console.warn(`[pushGPS] non-increasing timestamp: ${t} <= ${gps[gps.length - 1].t}, correcting to ${gps[gps.length - 1].t + 1}`)
-    t = gps[gps.length - 1].t + 1
+    console.error(`[pushGPS] out-of-order timestamp: ${t} <= previous ${gps[gps.length - 1].t}. Stored as received.`)
   }
   gps.push({ t, lat, lon })
   const cut = t - MAX_MS // newest sample, not the clock (see push)
@@ -114,7 +110,15 @@ function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
     state.latest[m.localName] = { value: null, prev: null }
   })
   state.gpsHistory = []
+  state.latestMs = null
   state.activeFields = state.activeFields.filter(f => f in state.history)
+  scheduleEmit()
+}
+
+// Newest sample timestamp, set once per stream batch from Sunbeam's cursor
+// (see the 'data' listener in api.ts).
+function setLatestMs(ms: number) {
+  state.latestMs = ms
   scheduleEmit()
 }
 
@@ -148,6 +152,7 @@ export {
   replaceSignals,
   setActiveFields,
   setEvents,
+  setLatestMs,
   setSelectedEvent,
   setSourceStatus,
   subscribe,

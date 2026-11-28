@@ -305,8 +305,14 @@ function CalcTab({ onOpenInData, active }: {
       t = ptsInRange[ptsInRange.length - 1].t
       lapRangeUsed = { min: lapMin, max: lapMax }
     } else {
-      const from = rangeTouched ? fromDraft : getState().nowMs - 60_000
-      const to = rangeTouched ? toDraft : getState().nowMs
+      // Untouched pickers mean "the last minute of data", ending at the newest sample.
+      const { latestMs } = getState()
+      if (!rangeTouched && latestMs === null) {
+        flashStatus('No data yet')
+        return
+      }
+      const from = rangeTouched ? fromDraft : latestMs! - 60_000
+      const to = rangeTouched ? toDraft : latestMs!
       if (!rangeTouched) { setFromDraft(from); setToDraft(to) }
       if (!from || !to || from >= to) {
         setFlash({ from: true, to: true })

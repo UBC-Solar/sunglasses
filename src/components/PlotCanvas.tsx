@@ -3,7 +3,7 @@ import type { TooltipComponentFormatterCallbackParams as TopLevelFormatterParams
 import type { EChartsType } from 'echarts/core'
 import type { EChartsCoreOption } from './EChart'
 import { EChart } from './EChart'
-import { useTelemetry } from '../telemetry'
+import { getState, useTelemetry } from '../telemetry'
 import { MAX_MS } from '../telemetry/constants'
 import type { Point, SignalDef } from '../telemetry/types'
 import { CHART, TOOLTIP_CSS, fmtClock, fmtVal, hexToRgba } from './charts/theme'
@@ -59,7 +59,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
   onWindow: (f: number, t: number) => void
   onReset: () => void
 }) {
-  const { signals, history, nowMs } = useTelemetry()
+  const { signals, history, latestMs } = useTelemetry()
 
   const wrapRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<EChartsType | null>(null)
@@ -73,14 +73,16 @@ function PlotCanvas({ view, onWindow, onReset }: {
   useEffect(() => { onWindowRef.current = onWindow }, [onWindow])
   useEffect(() => { onResetRef.current = onReset }, [onReset])
 
-  // Live mode: the window rides along with the store's emit clock (`nowMs`
-  // bumps once per tick). Static mode: the window is fixed, so the memo stays
-  // stable and a frozen frame never rebuilds as new data keeps arriving.
-  const liveNow = view.staticMode ? (view.staticTo ?? nowMs) : nowMs
+  // Live mode: the window ends at the newest sample received (`latestMs`), so
+  // it advances as data arrives. Static mode: the window is fixed, so the memo
+  // stays stable and a frozen frame never rebuilds as new data keeps arriving.
+  // Null until the first sample — there is nothing to show yet.
+  const liveNow = view.staticMode ? (view.staticTo ?? latestMs) : latestMs
 
   const win = useMemo(() => {
     const v = view
     if (v.staticMode && v.staticFrom && v.staticTo) return { f: v.staticFrom, t: v.staticTo, isStatic: true }
+    if (liveNow === null) return null
     const t = liveNow
     return { f: t - v.windowSec * 1000, t, isStatic: false }
   }, [view, liveNow])
@@ -92,6 +94,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
       .map(f => signals.find(x => x.localName === f))
       .filter((m): m is SignalDef => Boolean(m))
     if (!metrics.length) return null
+    if (!win) return { option: {}, showEmpty: true } // no data received yet
 
     const { f, t } = win
     const seriesData: SeriesData[] = metrics.map(m => {
@@ -286,20 +289,25 @@ function PlotCanvas({ view, onWindow, onReset }: {
 
     const padL = () => Math.min(CHART.axisW * Math.max(viewRef.current.activeFields.length, 1), 140)
 
+    // Same window the plot is drawing (see `win` above). Null before the first
+    // sample: there is nothing to pan or zoom, so the handlers do nothing.
     const getWindow = () => {
       const v = viewRef.current
       if (v.staticMode && v.staticFrom && v.staticTo) return { f: v.staticFrom, t: v.staticTo }
-      const t = Date.now()
+      const t = getState().latestMs
+      if (t === null) return null
       return { f: t - v.windowSec * 1000, t }
     }
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      const w = getWindow()
+      if (!w) return
+      const { f, t } = w
       const rect = el.getBoundingClientRect()
       const cW = rect.width - padL() - 12
       const mouseX = e.clientX - rect.left - padL()
       const frac = Math.max(0, Math.min(1, mouseX / cW))
-      const { f, t } = getWindow()
       const span = t - f
       const factor = e.deltaY > 0 ? 1.04 : 0.96
       const newSpan = Math.max(5000, Math.min(MAX_MS, span * factor))
@@ -310,8 +318,10 @@ function PlotCanvas({ view, onWindow, onReset }: {
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return
+      const w = getWindow()
+      if (!w) return
       dragStartX = e.clientX
-      dragStartWindow = getWindow()
+      dragStartWindow = w
       el.classList.add('panning')
       chartRef.current?.dispatchAction({ type: 'hideTip' })
     }
@@ -348,9 +358,11 @@ function PlotCanvas({ view, onWindow, onReset }: {
       const touches = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }))
       if (!lastTouches || touches.length !== lastTouches.length) { lastTouches = touches; return }
 
+      const w = getWindow()
+      if (!w) return
+      const { f, t } = w
       const rect = el.getBoundingClientRect()
       const cW = rect.width - padL() - 12
-      const { f, t } = getWindow()
       const span = t - f
 
       if (touches.length === 1) {
@@ -397,7 +409,7 @@ function PlotCanvas({ view, onWindow, onReset }: {
       />
       {chart?.showEmpty && (
         <div className="plot-empty-overlay">
-          {win.isStatic ? 'No data in selected range' : 'Waiting for data…'}
+          {win?.isStatic ? 'No data in selected range' : 'Waiting for data…'}
         </div>
       )}
       <div className="chart-hint">scroll to zoom · drag to pan · dbl-click to reset</div>

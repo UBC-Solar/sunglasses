@@ -56,9 +56,10 @@ export interface TelemetryState {
   // every telemetry update — e.g. the lap analysis tab's lap map, which has to
   // pick up laps as they complete live.
   dataVersion: number
-  // Latest emit time (ms epoch). The data plot uses it as its live "now" so
-  // the rolling window can advance during render without an impure Date.now().
-  nowMs: number
+  // Timestamp (ms epoch) of the newest sample received for the current event;
+  // null until the first one arrives. This is the app's "now": live windows
+  // end here rather than at the wall clock, so they track the data itself.
+  latestMs: number | null
 }
 
 export interface ApiEvent {

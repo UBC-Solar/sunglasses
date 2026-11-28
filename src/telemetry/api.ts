@@ -1,5 +1,5 @@
 import { ALIAS_TO_LOCAL, API_BASE_URL, PALETTE } from './constants'
-import { getState, push, pushGPS, replaceSignals, setEvents, setSelectedEvent, setSourceStatus } from './store'
+import { getState, push, pushGPS, replaceSignals, setEvents, setLatestMs, setSelectedEvent, setSourceStatus } from './store'
 import type { ApiEvent, ApiSignal, SignalDef, StageDef, StreamBatch, StreamGps } from './types'
 
 function assignColors(signals: ApiSignal[]): Record<string, string> {
@@ -187,8 +187,17 @@ function connectStream() {
   })
 
   source.addEventListener('data', (e) => {
-    const batch = JSON.parse((e as MessageEvent<string>).data) as StreamBatch
+    const msg = e as MessageEvent<string>
+    const batch = JSON.parse(msg.data) as StreamBatch
     pushStreamBatch(batch)
+    // Sunbeam sets each data message's id to its newest sample's timestamp, in
+    // epoch microseconds (data_service.stream_batches). Samples are rounded to
+    // ms, so round the same way to land exactly on the newest stored sample.
+    const cursorUs = Number(msg.lastEventId)
+    if (!msg.lastEventId || !Number.isFinite(cursorUs)) {
+      throw new Error(`[stream] data message has no usable id (got ${JSON.stringify(msg.lastEventId)}); can't tell the newest sample time`)
+    }
+    setLatestMs(Math.round(cursorUs / 1000))
     if (getState().sourceStatus !== 'live') setSourceStatus('live')
   })
 

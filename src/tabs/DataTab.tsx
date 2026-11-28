@@ -21,7 +21,7 @@ const PRESETS = [
 ]
 
 function DataTab({ jump }: { jump?: JumpRequest | null }) {
-  const { signals, activeFields } = useTelemetry()
+  const { signals, activeFields, latestMs } = useTelemetry()
   const [staticMode, setStaticMode] = useState(false)
   const [windowSec, setWindowSec] = useState(60)
   const [staticFrom, setStaticFrom] = useState<number | null>(null)
@@ -66,8 +66,11 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
     setStaticTo(null)
   }
 
+  // Freezes the window currently on screen, which ends at the newest sample.
+  // The Static button is disabled until data arrives.
   const enterStatic = () => {
-    const to = staticTo ?? Date.now()
+    const to = staticTo ?? getState().latestMs
+    if (to === null) throw new Error('enterStatic called before any data arrived; the Static button should be disabled')
     const from = staticFrom ?? to - windowSec * 1000
     setStaticMode(true)
     setStaticFrom(from)
@@ -89,8 +92,10 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
       const mid = (f + t) / 2
       f = mid - MAX_MS / 2; t = mid + MAX_MS / 2
     }
-    const dataEnd = Date.now()
-    if (t > dataEnd) { f -= (t - dataEnd); t = dataEnd }
+    // Don't pan past the newest sample. latestMs can be null here while frozen:
+    // a new event was picked and hasn't sent data yet, so there's no end to clamp to.
+    const dataEnd = getState().latestMs
+    if (dataEnd !== null && t > dataEnd) { f -= (t - dataEnd); t = dataEnd }
     setStaticMode(true)
     setStaticFrom(f)
     setStaticTo(t)
@@ -189,7 +194,7 @@ function DataTab({ jump }: { jump?: JumpRequest | null }) {
             <div className="mode-toggle">
               <button className={`mode-btn${staticMode ? '' : ' on'}`} onClick={enterLive}>⬤ Live</button>
               <div className="mode-divider"></div>
-              <button className={`mode-btn${staticMode ? ' on' : ''}`} onClick={enterStatic}>⬛ Static</button>
+              <button className={`mode-btn${staticMode ? ' on' : ''}`} onClick={enterStatic} disabled={latestMs === null} title={latestMs === null ? 'No data yet' : undefined}>⬛ Static</button>
             </div>
 
             <div className={`static-inputs${staticMode ? '' : ' hidden'}`}>

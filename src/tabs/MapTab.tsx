@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getState, useTelemetry } from '../telemetry'
+import { getState, reportAppError, useTelemetry } from '../telemetry'
 import { LAP_SIGNAL } from '../telemetry/signalMapping'
 import type { Point, SignalDef } from '../telemetry/types'
 import type { CircleMarker, Map as LeafletMap, Marker } from 'leaflet'
@@ -179,7 +179,7 @@ function MapTab() {
         })
         tiles.addTo(map)
         tiles.on('tileerror', (e: { tile: HTMLImageElement }) => {
-          console.error('[map] tile failed to load:', e.tile?.src)
+          reportAppError(`Map tiles failed to load (no internet, or the tile server is down). Last failed tile: ${e.tile?.src}`)
         })
         // Re-measure once the container has laid out; if Leaflet initializes
         // before sizing is final it computes a zero-tile grid and never re-tiles.
@@ -189,7 +189,7 @@ function MapTab() {
         rangeRef.current = { start: 0, end: 1 }
         drawTrace()
       })
-      .catch(err => console.error('[map] failed to import leaflet:', err))
+      .catch(err => reportAppError(`The map library (Leaflet) failed to load: ${err instanceof Error ? err.message : String(err)}`))
     return () => {
       cancelled = true
       stopReplay()

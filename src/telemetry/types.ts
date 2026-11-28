@@ -41,6 +41,14 @@ export interface Latest {
 // Connection state of the Sunbeam data pipeline.
 export type SourceStatus = 'standby' | 'connecting' | 'live'
 
+// What failed. Clearing rules:
+//   connection — GET /events failed. Clears when a poll succeeds.
+//   stream     — the SSE data stream failed or sent a bad message. Clears when data flows again.
+//   event      — an event switch failed, or the selected event vanished. Clears on a successful switch.
+//   data       — out-of-order samples. Clears on an event switch.
+//   app        — anything else: a render crash, an uncaught error, the map. Dismissed by hand.
+export type ErrorKind = 'connection' | 'stream' | 'event' | 'data' | 'app'
+
 export interface TelemetryState {
   signals: SignalDef[]
   stages: StageDef[]
@@ -51,6 +59,9 @@ export interface TelemetryState {
   activeFields: string[]
   sourceStatus: SourceStatus
   selectedEvent: string | null
+  // Every active error, one message per kind (null = none). Each is also
+  // logged with console.error where it happens; ErrorBar shows them all.
+  errors: Record<ErrorKind, string | null>
   // Monotonic counter bumped once per emit cycle (coalesced pushes). React
   // components use it as a dependency when they must recompute derived data on
   // every telemetry update — e.g. the lap analysis tab's lap map, which has to

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { boot, setActiveFields, shutdown } from './telemetry'
+import { ErrorBar } from './components/ErrorBar'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Header } from './components/Header'
 import { Sidebar } from './components/Sidebar'
 import CalcTab from './tabs/CalcTab'
@@ -8,6 +10,7 @@ import LapAnalysisTab from './tabs/LapAnalysisTab'
 import MapTab from './tabs/MapTab'
 import OverviewTab from './tabs/OverviewTab'
 import PowerTab from './tabs/PowerTab'
+import { TABS } from './tabs'
 import type { JumpRequest, TabId } from './tabs'
 
 function App() {
@@ -36,18 +39,27 @@ function App() {
     setTab('data')
   }, [])
 
+  const tabDef = TABS.find(t => t.id === tab)
+  if (!tabDef) throw new Error(`App: tab "${tab}" is missing from TABS`)
+
   return (
     <div className="shell">
       <Header activeTab={tab} onTab={switchTab} search={search} onSearch={setSearch} />
+      <ErrorBar />
       <div className={`body-layout${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
         <Sidebar show={tab === 'data'} open={sidebarOpen} onToggle={() => setSidebarOpen(o => !o)} search={search} />
         <div id="mainContent">
-          {tab === 'overview' && <OverviewTab />}
-          {tab === 'data' && <DataTab jump={jump} />}
-          {tab === 'map' && <MapTab />}
-          <CalcTab onOpenInData={openInDataTab} active={tab === 'calc'} />
-          {tab === 'lapanalysis' && <LapAnalysisTab />}
-          {tab === 'power' && <PowerTab onOpenInData={openInDataTab} />}
+          <ErrorBoundary key={tab} name={tabDef.label}>
+            {tab === 'overview' && <OverviewTab />}
+            {tab === 'data' && <DataTab jump={jump} />}
+            {tab === 'map' && <MapTab />}
+            {tab === 'lapanalysis' && <LapAnalysisTab />}
+            {tab === 'power' && <PowerTab onOpenInData={openInDataTab} />}
+          </ErrorBoundary>
+          {/* Kept mounted so Calc results survive tab switches; own boundary. */}
+          <ErrorBoundary name="Calculations" hidden={tab !== 'calc'}>
+            <CalcTab onOpenInData={openInDataTab} active={tab === 'calc'} />
+          </ErrorBoundary>
         </div>
       </div>
     </div>

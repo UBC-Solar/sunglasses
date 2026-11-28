@@ -27,6 +27,13 @@ export const ALIAS_TO_LOCAL: Record<string, string> = Object.fromEntries(
 
 export const MAX_MS = 3600 * 1000
 
+// How often GET /events is re-polled: retries while Sunbeam is unreachable,
+// and picks up events created after launch.
+export const EVENTS_POLL_MS = 5000
+
+// Delay before reopening a data stream the server refused (see api.ts).
+export const STREAM_RETRY_MS = 5000
+
 export const GPS_TELEPORT_THRESHOLD_M = 1000
 
 export const PALETTE = ['#60a5fa', '#c94f3e', '#3d9e6b', '#a78bfa', '#f472b6', '#38bdf8', '#c9a84c']

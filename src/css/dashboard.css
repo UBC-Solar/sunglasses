@@ -666,6 +666,8 @@ input[type=range] { flex:1; min-width:80px; accent-color:var(--gold); height:2px
 }
 .source-badge.car  { background:rgba(61,158,107,.15); color:#3d9e6b; border:1px solid rgba(61,158,107,.35); }
 .source-badge.live { background:rgba(201,168,75,.12); color:var(--gold); border:1px solid var(--gold-dim); }
+.source-badge.error { background:rgba(201,79,62,.15); color:#e06a58; border:1px solid rgba(201,79,62,.45); }
+.source-dot[data-error='1'] { background:#c94f3e; box-shadow:0 0 5px #c94f3e99; }
 
 /* ── EVENT PICKER ── */
 .event-picker-wrap {
@@ -684,3 +686,30 @@ input[type=range] { flex:1; min-width:80px; accent-color:var(--gold); height:2px
   font-size:10px; padding:3px 6px; outline:none; cursor:pointer;
 }
 .event-select:focus { border-color:var(--gold); }
+
+/* ── ERRORS ── */
+.error-bar {
+  flex-shrink:0; display:flex; flex-direction:column;
+  background:rgba(201,79,62,.10); border-bottom:1px solid rgba(201,79,62,.45);
+}
+.error-row {
+  display:flex; align-items:baseline; gap:10px; padding:4px 14px;
+  font-family:var(--mono); font-size:11px; color:#e8a197;
+}
+.error-row + .error-row { border-top:1px solid rgba(201,79,62,.2); }
+.error-kind {
+  flex-shrink:0; min-width:62px; font-size:9px; font-weight:600; letter-spacing:.08em;
+  text-transform:uppercase; color:#e06a58;
+}
+.error-msg { flex:1; min-width:0; word-break:break-word; }
+.error-dismiss {
+  flex-shrink:0; background:none; border:none; color:#e06a58; cursor:pointer;
+  font-size:14px; line-height:1; padding:0 2px;
+}
+.error-dismiss:hover { color:#fff; }
+.tab-crash { padding:24px; display:flex; flex-direction:column; gap:10px; align-items:flex-start; }
+.tab-crash-title { font-size:14px; font-weight:600; color:#e06a58; }
+.tab-crash-msg {
+  margin:0; font-family:var(--mono); font-size:11px; color:var(--text);
+  white-space:pre-wrap; max-width:100%;
+}

@@ -1,5 +1,5 @@
 import { GPS_TELEPORT_THRESHOLD_M, MAX_MS } from './constants'
-import type { ApiEvent, SignalDef, SourceStatus, StageDef, TelemetryState } from './types'
+import type { ApiEvent, ErrorKind, SignalDef, SourceStatus, StageDef, TelemetryState } from './types'
 
 // ─── STATE ───────────────────────────────────────────────────────────────────
 const state: TelemetryState = {
@@ -12,6 +12,7 @@ const state: TelemetryState = {
   activeFields: [],
   sourceStatus: 'standby',
   selectedEvent: null,
+  errors: { connection: null, stream: null, event: null, data: null, app: null },
   dataVersion: 0,
   latestMs: null,
 }
@@ -55,11 +56,8 @@ function getState(): TelemetryState {
 function push(field: string, t: number, v: number) {
   const h = state.history[field]
   if (!h) return
-  // Sunbeam sends each signal's samples in strictly increasing time order. If
-  // one isn't, store it as received (so the data isn't altered) and report it:
-  // the plots' binary searches assume sorted history and may misdraw around it.
   if (h.length && t <= h[h.length - 1].t) {
-    console.error(`[push] out-of-order timestamp for "${field}": ${t} <= previous ${h[h.length - 1].t}. Stored as received.`)
+    reportOutOfOrder(`"${field}": ${t} <= previous ${h[h.length - 1].t}`)
   }
   h.push({ t, v })
   // Keep the last MAX_MS of data, measured from this (newest) sample rather
@@ -89,7 +87,7 @@ function pushGPS(t: number, lat: number, lon: number) {
     gps.length = 0
   }
   if (gps.length && t <= gps[gps.length - 1].t) {
-    console.error(`[pushGPS] out-of-order timestamp: ${t} <= previous ${gps[gps.length - 1].t}. Stored as received.`)
+    reportOutOfOrder(`GPS: ${t} <= previous ${gps[gps.length - 1].t}`)
   }
   gps.push({ t, lat, lon })
   const cut = t - MAX_MS // newest sample, not the clock (see push)
@@ -111,6 +109,8 @@ function replaceSignals(newSignals: SignalDef[], newStages: StageDef[]) {
   })
   state.gpsHistory = []
   state.latestMs = null
+  outOfOrderCount = 0
+  state.errors = { ...state.errors, data: null }
   state.activeFields = state.activeFields.filter(f => f in state.history)
   scheduleEmit()
 }
@@ -138,6 +138,25 @@ function setEvents(events: ApiEvent[]) {
   scheduleEmit()
 }
 
+// ─── ERRORS ──────────────────────────────────────────────────────────────────
+// Callers log with console.error themselves; this only records the message
+// for the UI. A new object each time so the snapshot sees the change.
+function setError(kind: ErrorKind, message: string | null) {
+  if (state.errors[kind] === message) return
+  state.errors = { ...state.errors, [kind]: message }
+  scheduleEmit()
+}
+
+// Sunbeam sends each signal's samples in strictly increasing time order. A
+// sample that isn't is stored as received (the data isn't altered) and
+// reported: the plots' binary searches assume sorted history and may misdraw.
+let outOfOrderCount = 0
+function reportOutOfOrder(detail: string) {
+  outOfOrderCount++
+  console.error(`[push] out-of-order timestamp, ${detail}. Stored as received.`)
+  setError('data', `${outOfOrderCount} out-of-order sample${outOfOrderCount === 1 ? '' : 's'} this event (stored as received; plots may misdraw nearby). Latest: ${detail}`)
+}
+
 // ─── ACTIVE FIELDS ───────────────────────────────────────────────────────────
 function setActiveFields(fields: string[]) {
   state.activeFields = [...fields].sort()
@@ -151,6 +170,7 @@ export {
   pushGPS,
   replaceSignals,
   setActiveFields,
+  setError,
   setEvents,
   setLatestMs,
   setSelectedEvent,
